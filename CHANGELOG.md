@@ -11,6 +11,20 @@ The format is loosely based on Keep a Changelog.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-10-05
+
+### Added
+- In Batch Step 1, choose the institution-list CSV that candidates start from with
+  **Load institutions CSV...**, or select **Start new list** to start without one.
+  The selected list's full path is shown in the app.
+
+### Changed
+- Promoting reviewed candidates now asks where to save the list, with a new
+  date-stamped name suggested by default. The saved list becomes the input for
+  subsequent batch runs. Saving over an existing file requires confirmation and
+  retains the old file as a `.bak` backup. If no different list is selected,
+  `data/list/institutions.csv` remains the default starting list.
+
 ## [1.14.0] - 2026-10-02
 
 ### Added

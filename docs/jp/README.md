@@ -18,7 +18,7 @@ AnyResearch は、OpenAlex API を使って学術論文を収集し、MATLAB 上
 | レビュー収集 | `filterType="review"` |
 | 新しい動向の確認 | `sortBy="publication_date:desc"` |
 | 影響力の高い論文探索 | `sortBy="cited_by_count:desc"` |
-| 機関比較 | `main_run_batch.m` + `institutions.csv` |
+| 機関比較 | `main_run_batch.m` + 機関リスト CSV |
 | EasyMolKit 向け候補探索 | `fwci` / `repro_signal_score` / `seedId` を活用 |
 
 ## 4 層構成
@@ -152,7 +152,7 @@ citedByMin   = 5;
 ## 機関バッチ
 
 複数機関を比較する場合は `main_run_batch.m` を使います。  
-`institutions.csv` は旧2列形式と reviewed v2 形式の両方に対応します。
+機関リスト CSV は旧2列形式と reviewed v2 形式の両方に対応します。Batch タブでは Step 1 の **Load institutions CSV...** で開始リストを選ぶか、**Start new list** でリストなしから候補を生成できます。Promote では日付入りの保存先を選び、その保存済みリストが Batch 実行の入力になります。既存の保存先には確認を表示し、以前のファイルを `.bak` として退避します。
 
 詳しい運用は [docs/workflows/benchmark_institutions.md](workflows/benchmark_institutions.md) を参照。
 

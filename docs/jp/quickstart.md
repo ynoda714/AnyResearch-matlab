@@ -16,7 +16,7 @@ Layer 0 だけで主目的は達成できる。Layer 1 以降は必要なとき�
 |---|---|---|---|
 | MATLAB R2026b 以降 | 0 | 必須 | コアパイプラインと `AnyResearchApp.mlapp` の実行に必要 |
 | OpenAlex API Key | 0 | 必須 | [openalex.org/settings/api](https://openalex.org/settings/api) で無料取得 |
-| `institutions.csv` | 1 | 任意 | 機関バッチ実行時のみ |
+| 機関リスト CSV | 1 | 任意 | 機関バッチ実行時のみ |
 | Text Analytics Toolbox | 3 | 任意 | PDF本文抽出 |
 | Python 3.11 + `venv/` | 3 | 任意 | PDFフォールバックのみ |
 
@@ -144,11 +144,13 @@ open("AnyResearchApp.mlapp")
 | タブ | 目的 |
 |---|---|
 | **Search** | 日付、並び順、フィルタを指定して Layer 0 のキーワード検索を実行する。 |
-| **Batch** | Layer 1 の4段階（機関候補の生成、レビュー、レビュー済みリストへの昇格、バッチ実行）を進める。 |
+| **Batch** | Layer 1 の4段階（開始リストの選択と機関候補の生成、レビュー、レビュー済みリストへの昇格、バッチ実行）を進める。 |
 | **Analytics & PDF** | Layer 2 の citation velocity、topic growth rate、institution dominance は検索・バッチ結果に自動で含まれる。Layer 3 の PDF ダウンロード、本文抽出、キーワード証拠を設定する。 |
 | **Settings** | OpenAlex API Key を入力し、`config/settings.json` に保存する。 |
 
 Search タブは `main_run_pipeline.m` と同じ `result/runs/<timestamp>/` に、Batch タブは `main_run_batch.m` と同じ `result/batch/<timestamp>/` に出力します。出力内容は上記「基本実行」と下記「機関バッチ実行」の出力先を参照してください。
+
+Batch の Step 1 では、**Load institutions CSV...** で候補生成時に合流するリストを選ぶか、**Start new list** でリストなしから開始します。アプリには選択中のフルパスを表示します。Step 3 の Promote ではレビュー済みリストの保存先を選び、既定では日付入りの名前を提案します。保存したファイルが Step 4 の入力になります。既存ファイルに保存するときは確認を表示し、以前の内容を `.bak` として退避します。起動時は、存在していて別のリストを選ばなければ `data/list/institutions.csv` が既定の開始リストです。
 
 ### 4.3 API Key の取り扱い
 

@@ -16,7 +16,7 @@ Layer 0 (Core) alone covers the primary use case. Add Layer 1, 2 or 3 only when 
 |---|---|---|---|
 | MATLAB R2026b or later | 0 | Required | Required to run the core pipeline and `AnyResearchApp.mlapp` |
 | OpenAlex API Key | 0 | Required | Free — get it at [openalex.org/settings/api](https://openalex.org/settings/api) |
-| institutions.csv | 1 | Optional | CSV with institution IDs for batch runs |
+| Institution-list CSV | 1 | Optional | CSV with institution IDs for batch runs |
 | Text Analytics Toolbox | 3 | Optional | Used for PDF text extraction |
 | Python 3.11 + venv | 3 | Optional | PDF fallback engine only |
 
@@ -148,11 +148,13 @@ open("AnyResearchApp.mlapp")
 | Tab | Purpose |
 |---|---|
 | **Search** | Run a Layer 0 keyword search with date, sort, and filter options. |
-| **Batch** | Complete the Layer 1 four-step workflow: generate institution candidates, review them, promote the reviewed list, and run the batch. |
+| **Batch** | Complete the Layer 1 four-step workflow: choose a starting list and generate institution candidates, review them, promote the reviewed list, and run the batch. |
 | **Analytics & PDF** | Layer 2 citation velocity, topic growth rate, and institution dominance are automatically included in search and batch results. Configure Layer 3 PDF download, text extraction, and keyword evidence options. |
 | **Settings** | Enter and save the OpenAlex API Key in `config/settings.json`. |
 
 The Search tab writes the same `result/runs/<timestamp>/` outputs as `main_run_pipeline.m`; the Batch tab writes the same `result/batch/<timestamp>/` outputs as `main_run_batch.m`. See [Step 3. Check outputs](#step-3-check-outputs) and the batch [Step 3. Check outputs](#step-3-check-outputs-1) for the output contents.
+
+In Batch Step 1, use **Load institutions CSV...** to choose the list that candidate generation merges with, or **Start new list** to begin without a list. The app displays the selected full path. In Step 3, Promote asks where to save the reviewed list and suggests a date-stamped name; that saved file becomes the input for Step 4. Saving over an existing file requires confirmation and keeps its previous contents as a `.bak` backup. At launch, `data/list/institutions.csv` remains the default starting list when it exists and no different list is selected.
 
 ### API Key handling
 
@@ -164,7 +166,7 @@ To avoid displaying the key in the app, set `ANYRESEARCH_OPENALEX_API_KEY` inste
 
 ## Advanced: Multi-Institution Batch
 
-Prepare an institution list in `data/list/institutions.csv` for batch processing.
+For the script workflow, prepare an institution list in `data/list/institutions.csv` for batch processing.
 See also: [Benchmark Institutions Workflow](workflows/benchmark_institutions.md)
 
 ### `institutions.csv` schema

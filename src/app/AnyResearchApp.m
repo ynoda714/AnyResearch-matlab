@@ -88,6 +88,9 @@ classdef AnyResearchApp < matlab.apps.App
         PrepareCountryLabel             matlab.ui.control.Label
         TargetNamesTextArea             matlab.ui.control.TextArea
         TargetNamesLabel                matlab.ui.control.Label
+        StartNewListButton              matlab.ui.control.Button
+        LoadInstitutionsButton          matlab.ui.control.Button
+        InstitutionsListLabel           matlab.ui.control.Label
         BatchStepLabel                  matlab.ui.control.Label
         AnalyticsPdfTab                 matlab.ui.container.Tab
         AnalyticsPdfGrid                matlab.ui.container.GridLayout
@@ -112,9 +115,11 @@ classdef AnyResearchApp < matlab.apps.App
     properties (Access = private)
         BatchCandidatePath = "data/list/institutions_candidate.csv"
         BatchStep = 1
-        ReviewedInstitutionsPath = "data/list/institutions.csv"
+        ReviewedInstitutionsPath = ""
         SettingsPathOverride
         PromotionConfirmAnswer = []   % empty: ask; true/false: answer given by a test
+        LoadListAnswerForTesting = [] % empty: show the load dialog; "": cancel; path: selected file
+        SaveListAnswerForTesting = [] % empty: show the save dialog; "": cancel; path: selected file
         SeedHintAnswer = []           % empty: ask; "move"/"keyword"/"cancel": answer given by a test
         CountPreviewForTesting = []   % empty: call preview_search_count
         SearchRunnerForTesting = []   % empty: call runSearchPipeline
@@ -205,7 +210,8 @@ classdef AnyResearchApp < matlab.apps.App
 
         function setBusy(app, tf)
             buttonNames = ["SearchRunButton", "GenerateCandidatesButton", "ReviewCandidatesButton", ...
-                "PromoteCandidatesButton", "RunBatchButton", "SaveApiKeyButton"];
+                "PromoteCandidatesButton", "RunBatchButton", "SaveApiKeyButton", ...
+                "LoadInstitutionsButton", "StartNewListButton"];
             if tf
                 value = 'off';
             else
@@ -462,10 +468,10 @@ classdef AnyResearchApp < matlab.apps.App
             end
         end
 
-        function tf = confirmPromotion(app)
-            % Promoting overwrites the reviewed institutions list. Ask first when a list
-            % already exists (the first promotion has nothing to lose).
-            summary = AnyResearchApp.describePromotion(app.BatchCandidatePath, app.ReviewedInstitutionsPath);
+        function tf = confirmPromotion(app, savePath)
+            % Ask before replacing an existing destination list. A new destination has
+            % nothing to lose.
+            summary = AnyResearchApp.describePromotion(app.BatchCandidatePath, savePath);
             if ~summary.replacesExisting
                 tf = true;
                 return;
@@ -508,6 +514,96 @@ classdef AnyResearchApp < matlab.apps.App
                 end
             end
             writetable(candidateTable, app.BatchCandidatePath);
+        end
+
+        function updateInstitutionsListLabel(app)
+            if strlength(app.ReviewedInstitutionsPath) == 0
+                app.InstitutionsListLabel.Text = 'No list selected - candidates start fresh';
+                app.InstitutionsListLabel.Tooltip = 'No institutions list is selected.';
+            else
+                app.InstitutionsListLabel.Text = app.ReviewedInstitutionsPath;
+                app.InstitutionsListLabel.Tooltip = app.ReviewedInstitutionsPath;
+            end
+        end
+
+        function updateInstitutionsListStatus(app, message)
+            app.StatusLabel.Text = message;
+            if isfile(app.BatchCandidatePath)
+                app.StatusLabel.Text = string(app.StatusLabel.Text) + ' Generate candidates again to merge with this list.';
+            end
+        end
+
+        function loadInstitutionsList(app)
+            selectedPath = app.getInstitutionsListLoadPath();
+            if strlength(selectedPath) == 0
+                return;
+            end
+            if strcmpi(selectedPath, app.BatchCandidatePath)
+                uialert(app.UIFigure, 'The candidate working file cannot be used as the institutions list.', ...
+                    'Candidate file not allowed');
+                return;
+            end
+            projectRoot = AnyResearchApp.resolveProjectRoot();
+            addpath(fullfile(projectRoot, 'src', 'openalex'));
+            try
+                [~, isLegacy] = read_institutions_review_csv(selectedPath);
+            catch err
+                uialert(app.UIFigure, err.message, 'Invalid institutions list');
+                return;
+            end
+            app.ReviewedInstitutionsPath = selectedPath;
+            app.updateInstitutionsListLabel();
+            message = 'Institutions list loaded.';
+            if isLegacy
+                message = 'Institutions list loaded (old list format).';
+            end
+            app.updateInstitutionsListStatus(message);
+        end
+
+        function startNewInstitutionsList(app)
+            app.ReviewedInstitutionsPath = "";
+            app.updateInstitutionsListLabel();
+            app.updateInstitutionsListStatus('Started a new institutions list.');
+        end
+
+        function selectedPath = getInstitutionsListLoadPath(app)
+            if ~isempty(app.LoadListAnswerForTesting)
+                selectedPath = string(app.LoadListAnswerForTesting);
+                return;
+            end
+            projectRoot = AnyResearchApp.resolveProjectRoot();
+            [fileName, folder] = uigetfile({'*.csv', 'CSV files (*.csv)'}, 'Load institutions list', ...
+                fullfile(projectRoot, 'data', 'list'));
+            if isequal(fileName, 0)
+                selectedPath = "";
+            else
+                selectedPath = string(fullfile(folder, fileName));
+            end
+        end
+
+        function savePath = getInstitutionsListSavePath(app)
+            if ~isempty(app.SaveListAnswerForTesting)
+                savePath = string(app.SaveListAnswerForTesting);
+                return;
+            end
+            projectRoot = AnyResearchApp.resolveProjectRoot();
+            initialPath = fullfile(projectRoot, 'data', 'list', app.suggestedListFileName());
+            [fileName, folder] = uiputfile({'*.csv', 'CSV files (*.csv)'}, 'Save institutions list', initialPath);
+            if isequal(fileName, 0)
+                savePath = "";
+            else
+                savePath = string(fullfile(folder, fileName));
+            end
+        end
+
+        function fileName = suggestedListFileName(app)
+            stamp = string(datetime('now', 'Format', 'yyyyMMdd'));
+            if strlength(app.ReviewedInstitutionsPath) == 0
+                fileName = 'institutions_' + stamp + '.csv';
+                return;
+            end
+            [~, baseName, extension] = fileparts(app.ReviewedInstitutionsPath);
+            fileName = string(baseName) + '_' + stamp + string(extension);
         end
 
         function showBatchStep(app, step)
@@ -554,6 +650,30 @@ classdef AnyResearchApp < matlab.apps.App
 
         function summary = describePromotionForTesting(app)
             summary = AnyResearchApp.describePromotion(app.BatchCandidatePath, app.ReviewedInstitutionsPath);
+        end
+
+        function setLoadListAnswerForTesting(app, answer)
+            app.LoadListAnswerForTesting = answer;
+        end
+
+        function setSaveListAnswerForTesting(app, answer)
+            app.SaveListAnswerForTesting = answer;
+        end
+
+        function loadInstitutionsListForTesting(app)
+            app.loadInstitutionsList();
+        end
+
+        function startNewListForTesting(app)
+            app.startNewInstitutionsList();
+        end
+
+        function path = getReviewedInstitutionsPathForTesting(app)
+            path = app.ReviewedInstitutionsPath;
+        end
+
+        function fileName = suggestedListFileNameForTesting(app)
+            fileName = app.suggestedListFileName();
         end
 
         function setPromotionConfirmForTesting(app, answer)
@@ -616,6 +736,7 @@ classdef AnyResearchApp < matlab.apps.App
             end
             app.BatchCandidatePath = candidatePath;
             app.ReviewedInstitutionsPath = reviewedPath;
+            app.updateInstitutionsListLabel();
         end
 
         function setBatchStepForTesting(app, step)
@@ -886,13 +1007,21 @@ classdef AnyResearchApp < matlab.apps.App
             app.BatchToDatePicker.Value = period.to;
             projectRoot = AnyResearchApp.resolveProjectRoot();
             app.BatchCandidatePath = string(fullfile(projectRoot, 'data', 'list', 'institutions_candidate.csv'));
-            app.ReviewedInstitutionsPath = string(fullfile(projectRoot, 'data', 'list', 'institutions.csv'));
+            defaultListPath = string(fullfile(projectRoot, 'data', 'list', 'institutions.csv'));
+            if isfile(defaultListPath)
+                app.ReviewedInstitutionsPath = defaultListPath;
+            else
+                app.ReviewedInstitutionsPath = "";
+            end
             app.showBatchStep(1);
+            app.updateInstitutionsListLabel();
             app.CandidateTable.ColumnEditable = logical([0 0 0 0 1 1 1 0]);
             app.associateFieldLabels();
             app.OpenOutputButton.ButtonPushedFcn = @(~, ~) app.openOutputFolder();
             app.IncludeAllButton.ButtonPushedFcn = @(~, ~) app.setAllInclude(true);
             app.IncludeNoneButton.ButtonPushedFcn = @(~, ~) app.setAllInclude(false);
+            app.LoadInstitutionsButton.ButtonPushedFcn = @(~, ~) app.loadInstitutionsList();
+            app.StartNewListButton.ButtonPushedFcn = @(~, ~) app.startNewInstitutionsList();
         end
 
         % Close request function: UIFigure
@@ -981,10 +1110,21 @@ classdef AnyResearchApp < matlab.apps.App
                 return;
             end
             app.saveCandidateReview();
-            if ~app.confirmPromotion()
+            savePath = app.getInstitutionsListSavePath();
+            if strlength(savePath) == 0
                 return;
             end
-            promote_reviewed_institutions_csv(app.BatchCandidatePath, app.ReviewedInstitutionsPath);
+            if strcmpi(savePath, app.BatchCandidatePath)
+                uialert(app.UIFigure, 'The candidate working file cannot be the promotion destination.', ...
+                    'Candidate file not allowed');
+                return;
+            end
+            if ~app.confirmPromotion(savePath)
+                return;
+            end
+            promote_reviewed_institutions_csv(app.BatchCandidatePath, savePath);
+            app.ReviewedInstitutionsPath = savePath;
+            app.updateInstitutionsListLabel();
             app.StatusLabel.Text = 'Reviewed institutions promoted.';
             app.showBatchStep(4);
         end

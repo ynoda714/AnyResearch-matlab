@@ -26,7 +26,7 @@ AnyResearch is designed as four incremental layers. **Layer 0 alone covers the p
 | Layer | Additional requirements | What you get |
 |---|---|---|
 | **Layer 0 (Core)** | MATLAB + OpenAlex API Key | Keyword search, Excel workbook (4 sheets), JSONL / CSV output |
-| **Layer 1 (Batch)** | `institutions.csv` | Multi-institution processing and `batch_comparison.xlsx` |
+| **Layer 1 (Batch)** | Institution-list CSV | Multi-institution processing and `batch_comparison.xlsx` |
 | **Layer 2 (Analytics)** | none | Citation velocity, topic growth rate, and institution dominance integrated into outputs |
 | **Layer 3 (PDF)** | Text Analytics Toolbox or Python | OA PDF download, text extraction, keyword evidence |
 
@@ -112,14 +112,15 @@ Process multiple universities or organizations in one run and generate cross-ins
 prepare_institutions_csv(["Example Research University", "Example Technical University", "Example Metropolitan University"], ...
     countryFilter="JP", maxCandidates=3)
 % -> Outputs reviewed-v2 candidates to data/list/institutions_candidate.csv
-% -> Review include / role / note and use it as institutions.csv
+% -> Review include / role / note and save it as an institution-list CSV
 
 lookup_institution_id("Example Research University")
 ```
 
 `institutions_candidate.csv` already uses the reviewed batch schema. No manual column renaming is required.  
-After reviewing `include`, save or reuse it as `data/list/institutions.csv`.
+After reviewing `include`, save or reuse it as an institution-list CSV.
 In the Batch tab's Step 2 review table, grey rows were carried over from the current institutions list because the latest search did not return them. Use **Include all** to select every row with an OpenAlex institution ID, or **Include none** to clear the selection before saving the review.
+In Batch Step 1, use **Load institutions CSV...** to select the starting list or **Start new list** to generate candidates without one. Promote then lets you choose a date-stamped destination; the saved list becomes the input for the batch run. An existing destination requires confirmation and is retained as a `.bak` backup.
 
 **Step 2: Run the batch**
 

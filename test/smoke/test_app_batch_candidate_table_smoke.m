@@ -57,6 +57,7 @@ data{1, 6} = 'reference';
 data{1, 7} = 'main campus';
 data{3, 7} = 'not found upstream';
 app.CandidateTable.Data = data;
+app.setSaveListAnswerForTesting(reviewedPath);   % Promote asks where to save (ADR-005); the review is saved first
 app.promoteCandidatesForTesting();
 drawnow;
 

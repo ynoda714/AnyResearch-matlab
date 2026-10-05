@@ -100,6 +100,22 @@ app.CountryCodeEditField.Value = 'jp, us';
 assert(app.getSearchOptionsForTesting().filterCountryCode == "JP|US", ...
     "The release .mlapp must normalize Country ('jp, us' -> 'JP|US')." + regenerateHint);
 
+% Phase AA (v1.15.0): the Batch institutions-list controls, wired in startupFcn.
+assert(isa(app.LoadInstitutionsButton, "matlab.ui.control.Button") && isa(app.StartNewListButton, "matlab.ui.control.Button") ...
+    && isa(app.InstitutionsListLabel, "matlab.ui.control.Label") && app.LoadInstitutionsButton.Parent == app.BatchGenerateGrid, ...
+    "The release .mlapp must carry the Batch institutions-list controls in Step 1." + regenerateHint);
+assert(~isempty(app.LoadInstitutionsButton.ButtonPushedFcn) && ~isempty(app.StartNewListButton.ButtonPushedFcn), ...
+    "startupFcn of the release .mlapp must assign ButtonPushedFcn for the institutions-list buttons." + regenerateHint);
+defaultList = fullfile(projectRoot, "data", "list", "institutions.csv");
+expectedList = "";
+if isfile(defaultList), expectedList = string(defaultList); end
+assert(app.getReviewedInstitutionsPathForTesting() == expectedList, ...
+    "The release .mlapp must start with data/list/institutions.csv when it exists, otherwise no list." + regenerateHint);
+startNew = app.StartNewListButton.ButtonPushedFcn;
+startNew(app.StartNewListButton, []);
+assert(app.getReviewedInstitutionsPathForTesting() == "" && contains(string(app.InstitutionsListLabel.Text), "No list"), ...
+    "Start new list in the release .mlapp must clear the list and say so." + regenerateHint);
+
 delete(app);
 assert(~isvalid(app), "The release app must close cleanly when deleted.");
 
