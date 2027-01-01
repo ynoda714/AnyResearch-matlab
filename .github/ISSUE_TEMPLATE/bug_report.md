@@ -10,9 +10,9 @@ assignees: ''
 
 | Item | Value |
 |---|---|
-| MATLAB version | e.g. R2025b |
+| MATLAB version | e.g. R2026b (R2026b or later is required) |
 | OS | e.g. Windows 11, macOS 15 |
-| AnyResearch version / commit | e.g. v0.2, abc1234 |
+| AnyResearch version / commit | e.g. v2.0.0, abc1234 |
 | Layer in use | e.g. Layer 0, Layer 1 Batch, Layer 3 PDF |
 
 ---

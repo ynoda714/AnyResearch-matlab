@@ -1,4 +1,4 @@
-%% main_run_pipeline.m (v3.0.0)
+%% main_run_pipeline.m
 % Front script for single-keyword search.
 % For batch execution (multiple institutions), use main_run_batch.m.
 %
@@ -10,7 +10,7 @@
 % ── Layer 0: Search query (required) ────────────────────────────────
 query    = "MATLAB";
 fromDate = "2026-01-01";
-toDate   = "2026-07-18";
+toDate   = "2026-12-31";
 % Query syntax:
 %   AND : separate with spaces  e.g. "deep learning classification"
 %   OR  : use |                 e.g. "solar|wind energy"
@@ -38,10 +38,10 @@ filterCountryCode = "JP";     % e.g. "JP". Empty = no country filter
 firstAuthorInstitution   = "";   % e.g. "The University of Tokyo"
 firstAuthorInstitutionId = "";   % e.g. "I26973366"  (more reliable than name alone)
 
-% ── Layer 1: PDF extraction (optional) ──────────────────────────────
+% ── Layer 3: PDF extraction (optional) ──────────────────────────────
 enablePdfDownload = false;   % true = automatically download and extract Open Access PDFs
 % ── arXiv extension (optional) ───────────────────────────────────
-useArxiv = true;   % true = also fetch preprints from arXiv and merge (deduped by DOI)
+useArxiv = false;  % true = also fetch arXiv preprints (skipped when an institution, country, type, citation or seed condition is set)
 appendToCandidates = false;  % true = append this run to result/candidates/candidates.jsonl
 
 %% 1) Run (do not edit)

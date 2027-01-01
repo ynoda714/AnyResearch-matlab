@@ -144,7 +144,10 @@ try
         outputPath=tmpCsv5, countryFilter="JP", maxCandidates=2);
     for k = 1:numel(names5)
         rows = T5(T5.account == names5(k) & T5.status == "found", :);
-        assert(height(rows) <= 2, 'T5: maxCandidates exceeded');
+        % Child organizations and other-name matches are listed beyond maxCandidates, never pre-selected.
+        isRelated = startsWith(rows.note, "child organization of ") | rows.note == "matches another name of this institution";
+        assert(nnz(~isRelated) <= 2, 'T5: maxCandidates exceeded');
+        assert(all(rows.include(isRelated) == 0), 'T5: a related organization was pre-selected');
         if ~isempty(rows)
             % Candidates without a country code are retained because their country is unknown.
             assert(all(rows.country_code == "JP" | rows.country_code == ""), 'T5: non-JP row survived JP filter');

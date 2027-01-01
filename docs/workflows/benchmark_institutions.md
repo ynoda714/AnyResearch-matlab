@@ -1,8 +1,8 @@
 # Benchmark Institutions Workflow
 
-&nbsp; [日本語](../jp/workflows/benchmark_institutions.md)
+&nbsp; [日本語](../ja/workflows/benchmark_institutions.ja.md)
 
-> Updated: 2026-07-21
+> Updated: 2027-01-01
 
 ## Purpose
 
@@ -59,13 +59,16 @@ Column meanings:
 ### Fresh generation
 
 ```matlab
+addpath("src/openalex")
 prepare_institutions_csv(["Example Research University", "Example Technical University", "Example Metropolitan University"], ...
     countryFilter="JP", maxCandidates=3)
 ```
 
 - The default output is `data/list/institutions_candidate.csv`
 - The output already uses the reviewed v2 schema directly
-- Only the top-ranked candidate per account gets an initial `include=1` proposal
+- Only institutions whose name matches yours as a whole get `include=1` (case, punctuation, extra spaces and a leading "The" are ignored; `&` equals `and`)
+- Child organizations (university hospitals, institutes) and other-name (former name, abbreviation) matches are listed beyond `maxCandidates` with `include=0` and a `note`
+- When several institutions have the same name, all get `include=0` unless `countryFilter` leaves one
 - Candidates whose `display_name` contains `Hospital` or `病院` get a proposed `role="hospital"`
 - `not_found` / `api_error` cases remain as blank-ID audit rows
 
@@ -82,6 +85,7 @@ With `mergeWith`:
 - API-derived fields are refreshed from the latest OpenAlex result
 - new IDs under an existing account are appended with `include=0` and note `new candidate since <date>`
 - IDs that disappear from the API result are kept and annotated with `not returned by API on <date>`
+- Each listed ID is looked up; a row whose ID fits neither the account's name, its other names nor a parent organization is set to `include=0` with `name mismatch:` in `note`. If you set it back to `1`, later runs keep it
 
 ## Review and promote the candidate list
 
@@ -91,10 +95,10 @@ Open `data/list/institutions_candidate.csv` and review at least:
 - record why multiple IDs are retained in `role` if helpful
 - record rationale or pending questions in `note`
 
-Candidate search can return secondary name matches. For example, a search for
-`Nagoya University` may also surface a separate institution such as
-`Nagoya City University`. Use `display_name`, `country_code`, and `works_count`
-to decide which rows belong to the intended benchmark target.
+Candidate search can return other institutions with similar names. For example, a search for
+`Nagoya University` may also surface `Nagoya City University`, listed with `include=0`.
+Use `display_name`, `country_code`, and `works_count` to decide which rows belong to the
+intended benchmark target. In the app, rows that are not the named institution are highlighted.
 
 After review, promote the candidate file to the production batch input from
 `main_run_batch.m`:
@@ -128,9 +132,14 @@ Before execution, `load_institutions_list.m` validates:
 - duplicate IDs inside the same account: deduplicated automatically
 - accounts with zero `include=1` rows: warning and skip
 
+At run time each included ID is also looked up, and an ID whose name does not fit its account
+is reported as a warning. The CSV is not changed. The result has `institution_id_check`,
+`institution_id_mismatches` and `accounts_without_targets`.
+
 To validate a reviewed CSV before running the batch:
 
 ```matlab
+addpath("src/openalex")
 load_institutions_list("data/list/institutions.csv")
 ```
 
@@ -141,25 +150,26 @@ load_institutions_list("data/list/institutions.csv")
 - the target's IDs are joined as `I1|I2|...` and passed to `run_pipeline`
 - `resolveInstitutionIds=false` is forced so that reviewed IDs in the CSV are not re-resolved at run time
 - `batch_summary.csv.openalex_institution_id` stores joined IDs such as `I100000001|I100000002`
-- `result/batch/<timestamp>/runs/` now maps to one run per target, not one run per CSV row
+- `result/batch/<timestamp>/runs/` has one run folder per target, not one per CSV row
+- each target keeps the works whose **first author** has one of its IDs, within the fetched works (`maxRecords`, default 1,000 per institution; the rest are not checked)
+- a dry run (`dryRun=true`) reports OpenAlex's match counts, which are before the first-author check
+- `batch_meta.json` records the conditions and results, and `institutions_used.csv` is a copy of the list. `load_run_conditions` and `export_run_code` accept the batch folder
 
 ## Tests
 
 ### Network-free
 
 ```matlab
-addpath("test");
-run_smoke_tests("offline")
+addpath("test/smoke");
+test_load_institutions_list_smoke
+test_institution_matching_smoke
 ```
 
-- `test_load_institutions_list_smoke()`
-- merge-preservation logic is covered by the offline cases in `test_prepare_institutions_csv_smoke()`
-
-### Network-dependent
+### Network-dependent (uses your API quota)
 
 - `test_prepare_institutions_csv_smoke()`
   - reviewed v2 output columns
-  - `include` proposal
+  - `include` proposal and merge preservation
   - `role="hospital"` proposal
   - `countryFilter` / `maxCandidates`
   - `mergeWith` roundtrip

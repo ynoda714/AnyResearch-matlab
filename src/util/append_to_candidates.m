@@ -21,9 +21,14 @@ arguments
     options.runId      (1,1) string = ""
 end
 
+options.ledgerPath = resolve_project_path(options.ledgerPath);
+
 ledgerPath = string(options.ledgerPath);
 runId = string(options.runId);
 
+if ischar(source) || isstring(source)
+    source = resolve_project_path(source);
+end
 [incoming, inferredRunId] = local_load_source(source);
 if runId == ""
     runId = inferredRunId;
@@ -125,7 +130,7 @@ if isfolder(sourcePath)
     end
     if isfile(csvPath)
         T = readtable(csvPath, "TextType", "string", ...
-            "VariableNamingRule", "preserve", "Delimiter", ",", "ReadVariableNames", true);
+            "VariableNamingRule", "preserve", "DatetimeType", "text", "Delimiter", ",", "ReadVariableNames", true);
         return;
     end
     error("append_to_candidates:InputNotFound", ...
@@ -139,7 +144,7 @@ if isfile(sourcePath)
         T = read_jsonl(sourcePath);
     else
         T = readtable(sourcePath, "TextType", "string", ...
-            "VariableNamingRule", "preserve", "Delimiter", ",", "ReadVariableNames", true);
+            "VariableNamingRule", "preserve", "DatetimeType", "text", "Delimiter", ",", "ReadVariableNames", true);
     end
     return;
 end
@@ -151,6 +156,14 @@ end
 function T = local_prepare_incoming(T, runId)
 if ~istable(T)
     error("append_to_candidates:InvalidInput", "Incoming source could not be loaded as a table.");
+end
+
+% search_results.csv holds only the plural affiliation columns (ADR-007).
+for singular = ["first_author_institution", "last_author_institution"]
+    plural = singular + "s";
+    if ~ismember(singular, T.Properties.VariableNames) && ismember(plural, T.Properties.VariableNames)
+        T.(singular) = local_to_string_column(T.(plural), height(T));
+    end
 end
 
 if ~ismember("doi_normalized", T.Properties.VariableNames)

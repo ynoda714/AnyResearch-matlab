@@ -34,7 +34,7 @@ fprintf('[T1] 単一キーワードハイライト (Overview) ...');
 T1 = local_make_table('This paper is about renewable energy and solar power.');
 cfg1 = struct('query', 'renewable');
 spec1 = excel_write_overview(T1, cfg1);
-absIdx = 11;  % Overview abstract 列 = 11列目
+absIdx = 13;  % Overview abstract 列 = 13列目
 absVal = char(string(spec1.data{1, absIdx}));
 assert(contains(absVal, '【renewable】') || contains(absVal, '【Renewable】'), ...
     sprintf('T1: ハイライトなし: "%s"', absVal));
@@ -45,7 +45,7 @@ fprintf('[T2] AND 検索 複数キーワード ...');
 T2 = local_make_table('Deep learning and neural networks are used for image classification.');
 cfg2 = struct('query', 'deep learning neural');
 spec2 = excel_write_overview(T2, cfg2);
-absVal2 = char(string(spec2.data{1, 11}));
+absVal2 = char(string(spec2.data{1, 13}));
 % Verify each keyword is highlighted individually (case-insensitive)
 absLower2 = lower(absVal2);
 assert(contains(absLower2, [char(12304) 'deep' char(12305)]), ...
@@ -61,7 +61,7 @@ fprintf('[T3] OR 検索 両方ハイライト ...');
 T3 = local_make_table('Solar energy and wind power are renewable resources.');
 cfg3 = struct('query', 'solar|wind');
 spec3 = excel_write_overview(T3, cfg3);
-absVal3 = char(string(spec3.data{1, 11}));
+absVal3 = char(string(spec3.data{1, 13}));
 assert(contains(absVal3, '【solar】') || contains(absVal3, '【Solar】'), ...
     sprintf('T3a: solar ハイライトなし: "%s"', absVal3));
 assert(contains(absVal3, '【wind】') || contains(absVal3, '【Wind】'), ...
@@ -73,7 +73,7 @@ fprintf('[T4] フレーズ検索（引用符除去後にハイライト） ...')
 T4 = local_make_table('Machine learning is applied to climate prediction models.');
 cfg4 = struct('query', '"machine learning"');
 spec4 = excel_write_overview(T4, cfg4);
-absVal4 = char(string(spec4.data{1, 11}));
+absVal4 = char(string(spec4.data{1, 13}));
 % Quotes removed; "machine" and "learning" each highlighted (case-insensitive)
 absLower4 = lower(absVal4);
 assert(contains(absLower4, [char(12304) 'machine' char(12305)]), ...
@@ -87,7 +87,7 @@ fprintf('[T5] 大文字小文字非区別 ...');
 T5 = local_make_table('This study analyzes Energy consumption in buildings.');
 cfg5 = struct('query', 'energy');
 spec5 = excel_write_overview(T5, cfg5);
-absVal5 = char(string(spec5.data{1, 11}));
+absVal5 = char(string(spec5.data{1, 13}));
 assert(contains(absVal5, '【Energy】') || contains(absVal5, '【energy】'), ...
     sprintf('T5: 大文字 Energy がハイライトされない: "%s"', absVal5));
 fprintf(' PASS\n'); passCount = passCount + 1;
@@ -97,7 +97,7 @@ fprintf('[T6] query 空 → ハイライトなし ...');
 T6 = local_make_table('Renewable energy study using solar panels.');
 cfg6 = struct('query', '');
 spec6 = excel_write_overview(T6, cfg6);
-absVal6 = char(string(spec6.data{1, 11}));
+absVal6 = char(string(spec6.data{1, 13}));
 assert(~contains(absVal6, '【'), ...
     sprintf('T6: query 空でもハイライトが入ってしまった: "%s"', absVal6));
 fprintf(' PASS\n'); passCount = passCount + 1;
@@ -109,7 +109,7 @@ T7 = table(string("Test Title"), string("10.1000/abc"), ...
 cfg7 = struct('query', 'renewable');
 try
     spec7 = excel_write_overview(T7, cfg7);
-    absVal7 = char(string(spec7.data{1, 11}));
+    absVal7 = char(string(spec7.data{1, 13}));
     assert(isempty(absVal7), sprintf('T7: abstract 不在なのに値あり: "%s"', absVal7));
     fprintf(' PASS\n'); passCount = passCount + 1;
 catch ex
@@ -121,7 +121,7 @@ fprintf('[T8] Detail シートでのハイライト ...');
 T8 = local_make_table('Quantum computing accelerates optimization algorithms.');
 cfg8 = struct('query', 'quantum computing');
 spec8 = excel_write_detail(T8, cfg8);
-absIdx8 = 8;  % Detail の abstract も 8列目
+absIdx8 = 35;  % Detail の abstract は 35列目
 absVal8 = char(string(spec8.data{1, absIdx8}));
 % "quantum" and "computing" each highlighted individually (case-insensitive)
 absLower8 = lower(absVal8);
@@ -137,7 +137,7 @@ longAbs = [repmat('x', 1, 480), ' solar energy and renewable power ', repmat('z'
 T9 = local_make_table(longAbs);
 cfg9 = struct('query', 'solar');
 spec9 = excel_write_overview(T9, cfg9);
-absVal9 = char(string(spec9.data{1, 11}));
+absVal9 = char(string(spec9.data{1, 13}));
 % "..." is included after truncation
 assert(endsWith(absVal9, '...'), ...
     sprintf('T9: 打ち切り "..." がない。末尾: "%s"', absVal9(max(1,end-5):end)));
@@ -155,7 +155,7 @@ fprintf('[T10] キーワード不一致 → 変化なし ...');
 T10 = local_make_table('This paper studies gravitational waves in astrophysics.');
 cfg10 = struct('query', 'renewable energy');
 spec10 = excel_write_overview(T10, cfg10);
-absVal10 = char(string(spec10.data{1, 11}));
+absVal10 = char(string(spec10.data{1, 13}));
 assert(~contains(absVal10, '【'), ...
     sprintf('T10: 不一致なのにハイライトが入った: "%s"', absVal10));
 fprintf(' PASS\n'); passCount = passCount + 1;

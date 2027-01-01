@@ -22,7 +22,7 @@ arguments
     meta (1,1) struct
 end
 
-meta.schema_version = "2.1";
+meta.schema_version = "2.2";
 if ~isfield(meta, 'created_at') || strlength(string(meta.created_at)) == 0
     meta.created_at = string(datetime('now', 'Format', 'yyyy-MM-dd''T''HH:mm:ss'));
 end
@@ -32,11 +32,28 @@ if strlength(outDir) > 0 && ~isfolder(outDir)
     mkdir(outDir);
 end
 
-text = jsonencode(meta, PrettyPrint=true);
+text = jsonencode(local_relative(meta), PrettyPrint=true);
 fid = fopen(filePath, 'w');
 if fid < 0
     error("write_run_meta:OpenFailed", "Failed to write run_meta.json: %s", filePath);
 end
 cleanup = onCleanup(@() fclose(fid)); %#ok<NASGU>
 fwrite(fid, char(text), 'char');
+end
+
+function value = local_relative(value)
+if isstruct(value)
+    fields = fieldnames(value);
+    for i = 1:numel(value)
+        for j = 1:numel(fields)
+            value(i).(fields{j}) = local_relative(value(i).(fields{j}));
+        end
+    end
+elseif iscell(value)
+    for i = 1:numel(value)
+        value{i} = local_relative(value{i});
+    end
+else
+    value = to_project_relative_path(value);
+end
 end

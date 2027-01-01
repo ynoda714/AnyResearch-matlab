@@ -1,8 +1,8 @@
 # Quick Start Guide — AnyResearch
 
-&nbsp; [日本語](jp/quickstart.md)
+&nbsp; [日本語](ja/quickstart.ja.md)
 
-> Updated: 2026-09-29
+> Updated: 2027-01-01
 
 ---
 
@@ -18,7 +18,7 @@ Layer 0 (Core) alone covers the primary use case. Add Layer 1, 2 or 3 only when 
 | OpenAlex API Key | 0 | Required | Free — get it at [openalex.org/settings/api](https://openalex.org/settings/api) |
 | Institution-list CSV | 1 | Optional | CSV with institution IDs for batch runs |
 | Text Analytics Toolbox | 3 | Optional | Used for PDF text extraction |
-| Python 3.11 + venv | 3 | Optional | PDF fallback engine only |
+| Python + `venv/` (tested with 3.12) | 3 | Optional | PDF fallback engine only |
 
 ---
 
@@ -43,6 +43,8 @@ Or use an environment variable:
 ANYRESEARCH_OPENALEX_API_KEY=YOUR_KEY
 ```
 
+The environment variable takes precedence over `config/settings.json`. Search conditions come from the script or app settings, not from the settings file or `ANYRESEARCH_OPENALEX_*` search variables.
+
 ### 2. Python environment (Layer 3: PDF processing only)
 
 ```powershell
@@ -50,6 +52,12 @@ python -m venv venv
 venv\Scripts\activate
 pip install -r src/python/requirements.txt
 ```
+
+Create the environment with `python -m venv venv`, not `uv venv` (MATLAB does not recognise it).
+Select it before Python starts in the MATLAB session:
+`pyenv(Version="venv\Scripts\python.exe")`, run from the project root. If MATLAB uses another Python, the app and the log say so.
+
+**MATLAB Online:** the Python libraries of the fallback engine are not preinstalled, so plan on PDF text extraction with `extractFileText` (Text Analytics Toolbox) only.
 
 ## Basic Usage: Keyword Search (Layer 0 only)
 
@@ -75,6 +83,8 @@ enablePdfDownload   = false;    % Layer 3: PDF download
 | Grouping | Use parentheses | `"MATLAB (Simulink\|Octave)"` |
 
 AND and OR cannot be mixed without parentheses: `"a b|c"` is rejected, write `"a (b|c)"` (or `"(a b)|c"`). Uppercase `AND` / `OR` are accepted as words for the same operations; lowercase `and` / `or` are ordinary search words.
+
+**First-author institution (`firstAuthorInstitution` / `firstAuthorInstitutionId`):** see [How institution names are matched](#how-institution-names-are-matched).
 
 **Country filter (`filterCountryCode`):** 2-letter codes, matched against the institutions of **any** author (not only the first author).
 | Operation | Syntax | Example |
@@ -106,6 +116,17 @@ The same query syntax is used to find keyword evidence in downloaded PDFs (Layer
 
 Retracted papers are excluded by default (`is_retracted:false`).
 
+### How institution names are matched
+
+- **An ID wins.** If you give an institution ID, the name and aliases are not used to add other institutions.
+- **A name must match as a whole.** Case, punctuation, extra spaces and a leading "The" are ignored, and `&` equals `and`. A name that is only part of another institution's name does not match.
+- **Related organizations are not added automatically**: university hospitals, institutes, former names and abbreviations. Add their IDs if you want them.
+- **If no institution matches, the search stops** and lists candidates with their IDs. OpenAlex uses current official names; for example, `Osaka University` is registered as `The University of Osaka`. The app shows the candidates in a list you can select from.
+- **If several institutions share the name**, give an ID. A single two-letter country filter that leaves one of them is also enough.
+- **The first author's affiliation is checked after fetching.** OpenAlex can only filter by any author's institution, so AnyResearch checks the first author itself, within the fetched works (at most `maxRecords`, 1,000 by default). Works beyond the limit are not checked, and the log says how many were.
+
+The Summary sheet lists the first-author affiliations found in the results and whether each one matched, so you can see what was counted.
+
 ### Step 2. Run the Sections
 
 Run both Sections in order using **Run Section** (Ctrl+Enter).
@@ -114,6 +135,8 @@ Run both Sections in order using **Run Section** (Ctrl+Enter).
 |---|---|---|
 | **0** | Set parameters | Required (enter query, date range, options) |
 | **1** | Execute pipeline | Required (API fetch → transform → Excel output) |
+
+Section 0 also sets `language = "en"`, `requireOpenAccess = true`, `requireAbstract = true` and `filterCountryCode = "JP"`, so the search starts limited to Japan. Set `filterCountryCode = ""` for all countries.
 
 Section 1 calls `run_pipeline(...)`, which automatically handles all Layer 0–2 processing.
 
@@ -124,8 +147,10 @@ result/runs/<YYYYMMDD_HHMMSS>/
   ├─ search_results.xlsx    ← Main output (4-sheet Excel workbook)
   ├─ search_results.jsonl   ← All data (machine-readable master)
   ├─ search_results.csv     ← CSV-compatible output
-  └─ run_meta.json          ← Metadata
+  └─ logs/run_meta.json     ← Conditions, settings used, and counts
 ```
+
+`search_results.csv` puts the short identifying columns first and long text last. Funding is in `funders` and `awards` (JSONL, CSV and the Detail sheet; empty for arXiv rows). The CSV does not repeat columns: use `first_author_name`, `first_author_institutions` and `last_author_institutions`.
 
 ---
 
@@ -137,10 +162,11 @@ MATLAB R2026b or later is required to use the graphical interface, as listed in 
 
 ### Launch the app
 
-From the repository root, double-click `AnyResearchApp.mlapp`, or run the following command in MATLAB:
+Run the following commands in MATLAB from the repository root:
 
 ```matlab
-open("AnyResearchApp.mlapp")
+addpath("mlapp")
+AnyResearchApp
 ```
 
 ### Tabs
@@ -152,14 +178,35 @@ open("AnyResearchApp.mlapp")
 | **Analytics & PDF** | Layer 2 citation velocity, topic growth rate, and institution dominance are automatically included in search and batch results. Configure Layer 3 PDF download, text extraction, and keyword evidence options. |
 | **Settings** | Enter and save the OpenAlex API Key in `config/settings.json`. |
 
+On the Search tab, **Also search arXiv (preprints)** is off by default. If the institution name you typed matches no institution (or several), a list of candidates opens; select the ones to search.
+
+### Load past conditions and export code
+
+- **Load past conditions...** (Search tab and Batch Step 1) reads `logs/run_meta.json` of a run or `batch_meta.json` of a batch and fills in the screen. Recorded settings that have no field on the screen are carried over and shown; **Clear carried settings** drops them. Output settings are not restored. Runs made before v2.0.0 have no recorded conditions and cannot be loaded.
+- **Export code** (next to **Open output folder**) writes a script that repeats the last successful search or batch run, into its output folder.
+
+The same is available from code:
+
+```matlab
+addpath("src/pipeline")
+c = load_run_conditions("result/runs/<timestamp>");
+result = run_pipeline(c.query, c.fromDate, c.toDate, c.args{:});
+% for a batch record:
+% result = run_batch_from_institutions_list(c.institutionsCsv, c.query, c.fromDate, c.toDate, c.args{:});
+
+scriptPath = export_run_code("result/runs/<timestamp>");
+```
+
+Repeating a run repeats its conditions, not necessarily its results, because OpenAlex is updated continuously.
+
 The Search tab writes the same `result/runs/<timestamp>/` outputs as `main_run_pipeline.m`; the Batch tab writes the same `result/batch/<timestamp>/` outputs as `main_run_batch.m`. See [Step 3. Check outputs](#step-3-check-outputs) and the batch [Step 3. Check outputs](#step-3-check-outputs-1) for the output contents.
 
-In Batch Step 1, use **Load institutions CSV...** to choose the list that candidate generation merges with, or **Start new list** to begin without a list. The app displays the selected full path. In Step 3, Promote asks where to save the reviewed list and suggests a date-stamped name; that saved file becomes the input for Step 4. Saving over an existing file requires confirmation and keeps its previous contents as a `.bak` backup. At launch, `data/list/institutions.csv` remains the default starting list when it exists and no different list is selected.
+In Batch Step 1, use **Load institutions CSV...** to choose the list that candidate generation merges with, or **Start new list** to begin without a list. The app displays the selected full path. **Run with this list** skips candidate generation and goes to Step 4. Step 4 shows the institutions and list that will be used, and has its own Country code (blank by default), Language, Open Access and Sort order fields. In Step 3, Promote asks where to save the reviewed list and suggests a date-stamped name; that saved file becomes the input for Step 4. Saving over an existing file requires confirmation and keeps its previous contents as a `.bak` backup. At launch, `data/list/institutions.csv` remains the default starting list when it exists and no different list is selected.
 
 ### API Key handling
 
 The Settings tab uses a standard text field, so your API Key is visible while you enter it. Keep it out of screen sharing, recordings, and screenshots.
-After saving, the field is cleared. The key is stored in plain text in `config/settings.json`, which is ignored by Git; do not commit this file.
+After saving, the field is cleared, and the tab shows whether a key is set (never its value). The key is stored in plain text in `config/settings.json`, which is ignored by Git; do not commit this file.
 To avoid displaying the key in the app, set `ANYRESEARCH_OPENALEX_API_KEY` instead. The environment variable takes precedence over `config/settings.json`.
 
 ---
@@ -204,7 +251,10 @@ query             = "renewable energy forecasting";
 fromDate          = "2023-01-01";
 toDate            = "2025-12-31";
 institutionsCsv   = "data/list/institutions.csv";
+maxRecords        = 1000;    % per institution
 ```
+
+Note that `main_run_batch.m` sets `filterCountryCode = "JP"`; set it to `""` for no country filter. A dry run (`dryRun = true`) reports OpenAlex's match counts, which are **before** the first-author check.
 
 Before execution, `run_batch_from_institutions_list` calls `load_institutions_list.m` and validates:
 
@@ -213,15 +263,19 @@ Before execution, `run_batch_from_institutions_list` calls `load_institutions_li
 - warning and skip when an account has zero `include=1` rows
 - warning when the same ID is assigned to multiple accounts
 
+It also looks up each included ID and warns when its name does not fit the account (the CSV is not changed). Accounts with no included row are reported and not searched.
+
 ### Step 2. Run Section 0 (parameters) → Section 1 (execute)
 
 ### Step 3. Check outputs
 
 ```
 result/batch/<YYYYMMDD_HHMMSS>/
-  ├─ runs/<institution1>/search_results.xlsx
-  ├─ runs/<institution2>/search_results.xlsx
+  ├─ runs/<YYYYMMDD_HHMMSS>/       ← One run folder per institution
+  ├─ batch_meta.json               ← Batch conditions, status, and results
+  ├─ institutions_used.csv          ← Copy of the institution list
   ├─ batch_summary.csv              ← Summary across all institutions (status, row counts)
+  ├─ batch_search_results.jsonl     ← Merged data across all institutions
   ├─ batch_search_results.xlsx      ← Merged Excel across all institutions (4 sheets)
   └─ batch_comparison.xlsx          ← Cross-institution comparison sheet
 ```
@@ -230,14 +284,14 @@ result/batch/<YYYYMMDD_HHMMSS>/
 
 ## Option: arXiv Integration (useArxiv=true)
 
-You can also fetch preprints from arXiv in parallel with OpenAlex — useful for papers not yet indexed by OpenAlex. Simply add one line to Section 0 of `main_run_pipeline.m`:
+You can also fetch preprints from arXiv in addition to OpenAlex — useful for papers not yet indexed by OpenAlex. To turn it on, set this in Section 0 of `main_run_pipeline.m`:
 
 ```matlab
 useArxiv = true;   % Fetch preprints from arXiv in addition to OpenAlex (default: false)
 ```
 
 **How it works:**
-- AnyResearch calls the arXiv API in parallel with OpenAlex and merges the results.
+- AnyResearch calls the arXiv API after OpenAlex and adds the results.
 - Papers with matching DOIs are deduplicated (OpenAlex-indexed version takes precedence).
 - arXiv-sourced papers are identified in the `source_dataset` column.
 
@@ -245,10 +299,10 @@ useArxiv = true;   % Fetch preprints from arXiv in addition to OpenAlex (default
 
 | source_dataset | Meaning |
 |---|---|
-| `"openalex"` | Indexed by OpenAlex (peer-reviewed journals, conference proceedings, etc.) |
+| `"openalex"` | Indexed by OpenAlex (journals, conference proceedings, etc.) |
 | `"arxiv"` | Preprint from arXiv |
 
-> **Note:** When `filterType = "article"` is set, arXiv `"preprint"` entries are excluded. Use `filterType = ""` to include preprints.
+> **Note:** arXiv results are not added when an institution, country, document type or citation condition, or a seed work, is set, because arXiv records cannot be checked against them. The log and `run_meta.json` record why. The language and Open Access filters do not apply to arXiv. `main_run_pipeline.m` sets `filterCountryCode = "JP"`, so set it to `""` to use arXiv.
 
 ---
 
@@ -257,8 +311,9 @@ useArxiv = true;   % Fetch preprints from arXiv in addition to OpenAlex (default
 Use the following to verify the batch input workflow:
 
 ```matlab
-addpath("test");
-run_smoke_tests("offline")
+addpath("test/smoke");
+test_load_institutions_list_smoke
+test_run_batch_smoke          % some cases call OpenAlex and use your quota
 ```
 
 Relevant tests:
@@ -279,6 +334,7 @@ sortBy            = "cited_by_count:desc";
 filterType        = "article";
 requireOpenAccess = true;
 citedByMin        = 20;
+filterCountryCode = "";
 seedId            = "";
 ```
 
@@ -320,6 +376,7 @@ result/candidates/repro_candidates.md
 To mark reviewed rows programmatically:
 
 ```matlab
+addpath("src/util")
 update_candidates_ledger( ...
     ledgerPath="result/candidates/candidates.jsonl", ...
     doiNormalized="10.1000/example", ...
@@ -333,7 +390,7 @@ update_candidates_ledger( ...
 A quick-scan view of all papers. Click any DOI to open the paper's landing page.
 
 ### Detail Sheet
-Full information: authors, affiliations, PDF status, summaries, etc. Use filters and sorting for literature review work.
+Full information: authors, affiliations, funding, PDF status, abstract, etc. Use filters and sorting for literature review work.
 
 ### Summary Sheet
 Year-by-year paper count, average citation count, citation velocity (avg citations per paper per year), and growth rate (% year-over-year change). Useful for research trend analysis and grant proposal evidence.
@@ -364,7 +421,7 @@ Compare your institution's research output against peer institutions.
 
 ### (c) Technology Trend Analysis (Industry Engineers / IP Departments)
 
-Survey technology trends and prior art using an existing MATLAB environment without paid tools.
+Survey technology trends and prior art using an existing MATLAB environment, without an additional paid database.
 
 1. Search with technology keywords (e.g. `query = "LiDAR autonomous driving"`)
 2. Use `sortBy = "publication_date:desc"` to surface the latest work
@@ -429,7 +486,7 @@ A. Run Search first checks the matching count. If it exceeds Max records (1,000 
 A. After a successful Search or Batch run, select **Open output folder** at the bottom of the window.
 
 **Q. How do I review a long institution-candidate list in the Batch tab?**
-A. In Step 2, grey rows were carried over from the current institutions list because the latest search did not return them. Select **Include all** to include every row with an OpenAlex institution ID, or **Include none** to clear every row, then save the review.
+A. In Step 2, highlighted rows are not the named institution (see the `match` column), and grey rows were carried over from the current list because the latest search did not return them. **Include all** includes only the rows whose name matches the account; tick hospitals or other rows yourself. **Include none** clears every row. Then save the review.
 
 **Q. Is an institution filter required?**  
 A. No. The tool works with just a `query=` keyword. Institution filtering is optional.
@@ -457,13 +514,14 @@ A. Set `enablePdfDownload=false` to skip PDF processing entirely.
 
 ### Zero Results
 
-**`rows_fetched=0` — no output produced**  
+**`rows_fetched=0` — the output files are written, but contain no rows**  
 Check the following in order:
-1. Verify the spelling in `query` (e.g. `"machine leraning"` → `"machine learning"`)
-2. Check that `fromDate` / `toDate` is not too narrow (try widening the range)
-3. Try `requireOpenAccess=false` if you have OA-only filtering enabled
-4. Try `requireAbstract=false` to include recent papers that lack an abstract
-5. If `filterCountryCode` is set, try clearing it to `""` temporarily. Note that `"JP+US"` (AND) only keeps works with authors from both countries
+1. With an institution condition, check the candidates in the error message or the Summary sheet, and whether the fetch limit was reached
+2. Verify the spelling in `query` (e.g. `"machine leraning"` → `"machine learning"`)
+3. Check that `fromDate` / `toDate` is not too narrow (try widening the range)
+4. Try `requireOpenAccess=false` if you have OA-only filtering enabled
+5. Try `requireAbstract=false` to include recent papers that lack an abstract
+6. If `filterCountryCode` is set, try clearing it to `""` temporarily. Note that `"JP+US"` (AND) only keeps works with authors from both countries
 
 ---
 
@@ -471,7 +529,7 @@ Check the following in order:
 
 **`webread` error / timeout**
 - A VPN or institutional firewall may be blocking external API calls
-- Set `openalex.mailto` in `config/settings.json` to your contact email to join the polite pool and improve stability
+- Run the search again later; rate-limit responses (429 / 503) are retried automatically
 
 ---
 
@@ -481,7 +539,7 @@ Check the following in order:
 Close the target `search_results.xlsx` file before re-running.
 
 **Non-Windows environment / no Excel installed**  
-COM mode is unavailable, but the pipeline automatically switches to fallback mode (`writecell`-based). Japanese text is preserved; header styles and auto column widths are not applied in fallback mode.
+COM mode is unavailable, but the pipeline automatically switches to fallback mode (`writecell`-based). Japanese text is preserved; header styles, column widths and the column-width limit are not applied in fallback mode.
 
 ---
 

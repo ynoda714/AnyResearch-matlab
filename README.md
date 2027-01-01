@@ -1,44 +1,63 @@
 ﻿# AnyResearch
 
-[![Open in MATLAB Online](https://www.mathworks.com/images/responsive/global/open-in-matlab-online.svg)](https://matlab.mathworks.com/open/github/v1?repo=ynoda714/AnyResearch-matlab) &nbsp; [日本語](docs/jp/README.md)
+🇯🇵 [日本語はこちら](docs/ja/README.ja.md)
 
-AnyResearch is a MATLAB pipeline for keyword-based literature collection, research-trend review, and multi-institution benchmarking.  
-It uses [OpenAlex](https://openalex.org/) and [arXiv](https://arxiv.org/) to fetch scholarly metadata and exports review-ready results to Excel.
+**Search scholarly literature from MATLAB and get review-ready Excel files.**
 
-> **Design philosophy**: Convert publicly available scholarly metadata into structured, decision-ready material.  
-> The user performs the final interpretation; AnyResearch focuses on delivering clean inputs for literature review and institutional comparison.
+[![Open in MATLAB Online](https://www.mathworks.com/images/responsive/global/open-in-matlab-online.svg)](https://matlab.mathworks.com/open/github/v1?repo=ynoda714/AnyResearch-matlab)
 
-## Typical Use Cases
+> *A personal side project, not affiliated with MathWorks. Please verify the results yourself.*
+
+## What this is
+
+AnyResearch is a MATLAB pipeline for keyword-based literature collection, research-trend review, and multi-institution benchmarking. It fetches scholarly metadata from [OpenAlex](https://openalex.org/) (and optionally [arXiv](https://arxiv.org/)) and writes it to Excel, CSV, and JSONL.
+
+It is meant for university faculty, staff, and graduate students. AnyResearch prepares the material; the interpretation is yours.
 
 | Scenario | Question | What to use |
 |---|---|---|
-| **Research theme selection** | Which topics are growing fastest? | Layer 0: keyword search + Summary |
-| **Literature review** | Collect review articles in a target field | Layer 0: `filterType="review"` |
-| **Competitive survey** | What are rival institutions publishing? | Layer 1: institution batch |
-| **University IR / planning** | Compare your institution against benchmark universities | Layer 1 + Layer 2 |
-| **Grant proposal support** | Add quantitative trend evidence | Layer 2: analytics |
-| **EasyMolKit integration** | Find reproducible cheminformatics papers systematically | Layer 0: cheminformatics queries |
+| Research theme selection | Which topics are growing fastest? | Keyword search + Summary sheet |
+| Literature review | Which reviews exist in this field? | `filterType="review"` |
+| Competitive survey | What are other institutions publishing? | Institution batch |
+| University IR / planning | How do we compare with benchmark universities? | Institution batch + analytics |
+| Reproduction candidates | Which cheminformatics papers can be reproduced? | Search + candidate ledger |
 
-## Four-Layer Architecture
-
-AnyResearch is designed as four incremental layers. **Layer 0 alone covers the primary use case.**
+AnyResearch is built in four layers. **Layer 0 alone covers the primary use case.**
 
 | Layer | Additional requirements | What you get |
 |---|---|---|
-| **Layer 0 (Core)** | MATLAB + OpenAlex API Key | Keyword search, Excel workbook (4 sheets), JSONL / CSV output |
-| **Layer 1 (Batch)** | Institution-list CSV | Multi-institution processing and `batch_comparison.xlsx` |
-| **Layer 2 (Analytics)** | none | Citation velocity, topic growth rate, and institution dominance integrated into outputs |
-| **Layer 3 (PDF)** | Text Analytics Toolbox or Python | OA PDF download, text extraction, keyword evidence |
+| **0 (Core)** | none | Keyword search, Excel workbook (4 sheets), JSONL / CSV |
+| **1 (Batch)** | Institution-list CSV | Multi-institution processing and `batch_comparison.xlsx` |
+| **2 (Analytics)** | none | Citation velocity, topic growth rate, institution dominance |
+| **3 (PDF)** | Text Analytics Toolbox or Python | Open-access PDF download, text extraction, keyword evidence |
 
-## Quick Start
+## Requirements
 
-Standalone downstream examples built on `search_results.jsonl` are documented in [docs/examples.md](docs/examples.md). They are optional and not part of the core product pipeline.
+| Item | Needed for |
+|---|---|
+| MATLAB R2026b or later | Everything |
+| OpenAlex API key (free account) | Everything |
+| Text Analytics Toolbox | PDF text extraction (optional) |
+| Python with a repository `venv/` | PDF fallback engine (optional, see [Quick start](docs/quickstart.md)) |
 
-### 1. Set an OpenAlex API Key
+Older releases are not tested. Excel formatting (styles, column widths) needs Windows with Excel; without it the workbook is written as plain data.
 
-1. Create a free account at [openalex.org](https://openalex.org/)
-2. Copy your API Key from [openalex.org/settings/api](https://openalex.org/settings/api)
-3. Create `config/settings.json` based on `config/settings.example.json`
+## Getting started
+
+### MATLAB Online
+
+1. Click **Open in MATLAB Online** above. It opens a copy of this repository.
+2. Set your API key, then run the app or the script below. **Open output folder** shows the folder path instead of opening it.
+
+### Desktop
+
+1. Clone the repository: `git clone https://github.com/ynoda714/AnyResearch-matlab.git`
+2. In MATLAB, make the repository root the current folder.
+3. Set your API key, then run the app or the script below.
+
+### API key
+
+Create a free account at [openalex.org](https://openalex.org/) and copy the key from [openalex.org/settings/api](https://openalex.org/settings/api). Then either enter it on the app's **Settings** tab, or create `config/settings.json` from `config/settings.example.json`:
 
 ```json
 {
@@ -48,7 +67,16 @@ Standalone downstream examples built on `search_results.jsonl` are documented in
 }
 ```
 
-### 2. Run a single keyword search
+### App
+
+```matlab
+addpath("mlapp")
+AnyResearchApp
+```
+
+Run it from the repository root. The app can also load the conditions of an earlier run (**Load past conditions...**) and write a script that repeats the last one (**Export code**). See the [GUI guide](docs/quickstart.md#optional-graphical-interface-anyresearchappmlapp).
+
+### Code
 
 Edit Section 0 of `main_run_pipeline.m`:
 
@@ -60,84 +88,74 @@ sortBy     = "cited_by_count:desc";
 filterType = "";
 ```
 
+Run Section 0 and then Section 1 with **Run Section** (`Ctrl+Enter`).
+
+The rest of Section 0 starts with `language = "en"`, `requireOpenAccess = true`, `requireAbstract = true` and `filterCountryCode = "JP"` (works with an author at an institution in Japan). Change them as needed.
+
 Search syntax:
 - AND: separate with spaces
 - OR: use `|`
 - Phrase: wrap in quotes
 - Grouping: `( )`. Mix AND and OR only with parentheses, e.g. `MATLAB (Simulink | Octave)`
 
-See [Quick Start](docs/quickstart.md) for the Country filter (`JP|US`, `JP+US`) and for searching titles and abstracts only.
+See [Quick start](docs/quickstart.md) for the Country filter (`JP|US`, `JP+US`), for searching titles and abstracts only, and for how institution names are matched.
 
-Run Section 0 and then Section 1 with **Run Section** (`Ctrl+Enter`).  
-Outputs are saved under `result/runs/<YYYYMMDD_HHMMSS>/`.
-
-### 3. Check outputs
+## Outputs
 
 ```
 result/runs/<YYYYMMDD_HHMMSS>/
   search_results.xlsx
   search_results.jsonl
   search_results.csv
-  run_meta.json
+  logs/run_meta.json
 ```
-
-**About result counts**
-- The Search tab's **Max records** field defaults to **1,000 works**. It checks the matching count first and, only when the count exceeds that limit, asks whether to fetch the first N works, all matches, or cancel. Script users can pass `maxRecords` to `run_pipeline`.
-- OpenAlex updates its index continuously. While the pages of one search are being retrieved, its total can change slightly, so the number of saved rows can differ from the initial hit count by a few percent. The saved rows are exactly what OpenAlex returned, and running the same search again later may give a slightly different set.
-
-In the graphical interface, select **Open output folder** after a successful search or batch run to open its output location.
-
-### Optional: Use the graphical interface
-
-`AnyResearchApp.mlapp` in the repository root provides a graphical alternative to editing the `.m` entry points. It requires MATLAB R2026b or later; see the [GUI guide](docs/quickstart.md#optional-graphical-interface-anyresearchappmlapp) for launch instructions and details.
-
-## Excel Output
 
 | Sheet | Contents |
 |---|---|
-| **Overview** | Title, DOI, publication year, citation count, OA flag, journal, abstract |
-| **Detail** | Authors, affiliations, PDF status, topics, and other detailed fields |
-| **Summary** | Yearly paper counts, average citations, citation velocity, growth rate |
+| **Overview** | Title, DOI, publication year, first author and affiliation, citation counts, OA flag, journal, type, abstract |
+| **Detail** | Authors, affiliations, funders and awards, PDF status, topics, and other detailed fields |
+| **Summary** | Yearly paper counts, average citations, citation velocity, growth rate; with an institution condition, the first-author affiliations of the results |
 | **Config** | Search conditions and run metadata |
 
-## Optional Features
+**About result counts**
+- With a first-author institution condition, the affiliation is checked after fetching, so only the fetched works are checked (at most Max records). The count shown before the search is the count before this check.
+- The Search tab's **Max records** field defaults to **1,000 works**. It checks the matching count first and, only when the count exceeds that limit, asks whether to fetch the first N works, all matches, or cancel. Script users can pass `maxRecords` to `run_pipeline`.
+- OpenAlex updates its index continuously. While the pages of one search are being retrieved, its total can change slightly, so the number of saved rows can differ from the initial hit count by a few percent. The saved rows are exactly what OpenAlex returned, and running the same search again later may give a slightly different set.
 
-### Layer 1: Benchmark-Institution Batch Mode
+## Features
 
-Process multiple universities or organizations in one run and generate cross-institution comparisons.
+### Institution batch (Layer 1)
 
-**Step 1: Generate an institution candidate CSV**
+Process several universities or organizations in one run and compare them.
+
+**Step 1: Build an institution list**
 
 ```matlab
+addpath("src/openalex")
 prepare_institutions_csv(["Example Research University", "Example Technical University", "Example Metropolitan University"], ...
     countryFilter="JP", maxCandidates=3)
-% -> Outputs reviewed-v2 candidates to data/list/institutions_candidate.csv
-% -> Review include / role / note and save it as an institution-list CSV
+% -> writes candidates to data/list/institutions_candidate.csv
+% -> review include / role / note and save it as an institution-list CSV
 
 lookup_institution_id("Example Research University")
 ```
 
-`institutions_candidate.csv` already uses the reviewed batch schema. No manual column renaming is required.  
-After reviewing `include`, save or reuse it as an institution-list CSV.
-In the Batch tab's Step 2 review table, grey rows were carried over from the current institutions list because the latest search did not return them. Use **Include all** to select every row with an OpenAlex institution ID, or **Include none** to clear the selection before saving the review.
-In Batch Step 1, use **Load institutions CSV...** to select the starting list or **Start new list** to generate candidates without one. Promote then lets you choose a date-stamped destination; the saved list becomes the input for the batch run. An existing destination requires confirmation and is retained as a `.bak` backup.
+`institutions_candidate.csv` already uses the batch format; no column renaming is needed. Only institutions whose name matches yours as a whole get `include=1`; hospitals, other names and similar names are listed with `include=0` for you to decide.
+
+In the app's Batch tab, Step 1 selects the starting list (**Load institutions CSV...**) or starts without one (**Start new list**); **Run with this list** goes straight to the run step with the selected list. In the Step 2 review table, highlighted rows are not the named institution (the `match` column says why), and grey rows were carried over from the current list because the latest search did not return them. **Include all** selects the rows whose name matches the institution you entered; **Include none** clears the selection. Promote then lets you choose a date-stamped destination, and the saved list becomes the input for the batch run. An existing destination requires confirmation and is kept as a `.bak` backup.
 
 **Step 2: Run the batch**
-
-```matlab
-main_run_batch
-```
 
 In `main_run_batch.m`:
 - set `prepareList=true` to refresh the candidate CSV via Section 0.5
 - set `dryRun=true` to preview filters and hit counts only
 - run normally to write outputs under `result/batch/<YYYYMMDD_HHMMSS>/`
 
-See also: [Benchmark Institutions Workflow](docs/workflows/benchmark_institutions.md)
+See [Benchmark Institutions Workflow](docs/workflows/benchmark_institutions.md).
 
-### Layer 2: Analytics
+### Analytics (Layer 2)
 
-Analytics are integrated automatically into Summary and `batch_comparison.xlsx`.
+Added automatically to the Summary sheet and `batch_comparison.xlsx`.
 
 | Metric | Meaning |
 |---|---|
@@ -145,71 +163,66 @@ Analytics are integrated automatically into Summary and `batch_comparison.xlsx`.
 | `growth_rate_pct` | Year-over-year paper-count growth |
 | `institution_dominance` | Composite score based on paper share and citation share |
 
-### Candidate Ledger
-
-Candidate discovery can now be managed across runs instead of by one-off spreadsheet copies.
-
-- `appendToCandidates=true` appends the final result table into `result/candidates/candidates.jsonl`
-- `candidates.xlsx` provides a review view sorted for triage
-- `repro_candidates.md` exports only `status="reviewed"` rows for EasyMolKit registration
-- `update_candidates_ledger(...)` lets you mark rows as `reviewed`, `rejected`, or `registered_RPxx`
-
-### arXiv Integration
-
-Fetch preprints from arXiv in parallel with OpenAlex:
-
-```matlab
-useArxiv = true;
-```
-
-- Recorded as `source_dataset = "arxiv"`
-- DOI duplicates are removed automatically
-- arXiv preprints are excluded when `filterType="article"`
-
-### Layer 3: PDF Extension
+### PDF extension (Layer 3)
 
 | Feature | Parameter | Description |
 |---|---|---|
-| PDF download and extraction | `enablePdfDownload` | Download OA PDFs and extract text |
+| PDF download and extraction | `enablePdfDownload` | Download open-access PDFs and extract text |
 | Keyword evidence | `enableKeywordEvidence` | Extract keyword hit snippets from PDF text |
 
-PDF extraction uses a two-stage engine:
-- Engine 1: `extractFileText()` (Text Analytics Toolbox)
-- Engine 2: Python pdfminer fallback
+Engine 1 is `extractFileText()` (Text Analytics Toolbox). Engine 2 is a Python pdfminer fallback. In the app, the PDF options apply to Search only.
 
-## Directory Structure
+### arXiv preprints
+
+Set `useArxiv = true` to add arXiv results (`source_dataset = "arxiv"`); DOI duplicates are removed. It is off by default. arXiv results are not added when an institution, country, document type, or citation condition, or a seed work, is set, because arXiv records cannot be checked against them.
+
+### Candidate ledger
+
+Collect candidates across runs instead of copying spreadsheets.
+
+- `appendToCandidates=true` appends the final result table to `result/candidates/candidates.jsonl`
+- `candidates.xlsx` is a review view sorted for triage
+- `update_candidates_ledger(...)` marks rows as `reviewed`, `rejected`, or `registered_RPxx`
+- `repro_candidates.md` exports only the `reviewed` rows
+
+See [Repro Discovery Workflow](docs/workflows/repro_discovery.md). Standalone examples built on `search_results.jsonl` are in [Examples](docs/examples.md); they are not part of the core pipeline.
+
+## Directory structure
 
 ```
-main_run_pipeline.m
-main_run_batch.m
-src/
-  openalex/
-  adapters/
-  export/
-  pipeline/
-  config/
-  util/
-  analytics/
-  pdf/
-  python/
-config/
-data/list/
-result/
-test/smoke/
-docs/
+main_run_pipeline.m     Single search, run section by section
+main_run_batch.m        Institution batch
+mlapp/                  Graphical interface (AnyResearchApp.mlapp)
+src/                    Pipeline, OpenAlex access, export, analytics, PDF, app
+config/                 Example settings file
+data/list/              Your institution lists (not tracked by Git)
+examples/               Standalone examples
+test/                   Smoke tests
+docs/                   Documents (Japanese in docs/ja/)
+result/                 Output of each run (not tracked by Git)
 ```
 
-## Related Documents
+## Limitations, data, license
 
-| File | Contents |
-|---|---|
-| [docs/quickstart.md](docs/quickstart.md) | Detailed setup, execution guide, and FAQ |
-| [docs/workflows/benchmark_institutions.md](docs/workflows/benchmark_institutions.md) | Candidate generation, manual review, and batch execution |
-| [docs/workflows/repro_discovery.md](docs/workflows/repro_discovery.md) | Reproduction-candidate discovery and candidate-ledger workflow |
-| [docs/reference.md](docs/reference.md) | Function and smoke-test reference |
-| [CHANGELOG.md](CHANGELOG.md) | High-level release history |
+**Limitations**
 
-## License
+- A first-author institution condition is checked only on the fetched works.
+- arXiv results are not added when a condition that arXiv records cannot be checked against is set.
+- Excel formatting needs Windows with Excel.
 
-MIT License. See [LICENSE](LICENSE) for details.
+**Data.** Metadata comes from OpenAlex and arXiv. Your search conditions are sent to these services, and the API key only to OpenAlex.
 
+**License.** [MIT License](LICENSE). Third-party services and libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+**Contributing.** Bug reports and requests are welcome as Issues. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Documents
+
+| To do this | English | 日本語 |
+|---|---|---|
+| Follow the steps, read the FAQ | [Quick start](docs/quickstart.md) | [クイックスタート](docs/ja/quickstart.ja.md) |
+| Compare institutions | [Benchmark institutions](docs/workflows/benchmark_institutions.md) | [機関バッチ運用](docs/ja/workflows/benchmark_institutions.ja.md) |
+| Find reproduction candidates | [Repro discovery](docs/workflows/repro_discovery.md) | [再現候補の探索](docs/ja/workflows/repro_discovery.ja.md) |
+| Look up functions and tests | [Reference](docs/reference.md) | [リファレンス](docs/ja/reference.ja.md) |
+| Try the examples | [Examples](docs/examples.md) | [Examples](docs/ja/examples.ja.md) |
+| See what changed | [Changelog](CHANGELOG.md) | [変更履歴](docs/ja/CHANGELOG.ja.md) |

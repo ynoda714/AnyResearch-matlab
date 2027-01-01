@@ -1,11 +1,10 @@
 # Reference
 
-&nbsp; [日本語](jp/reference.md)
+&nbsp; [日本語](ja/reference.ja.md)
 
-This document summarizes the main user-facing functions, helper functions, and smoke tests that are actively referenced by the current workflows.
+This document summarizes the main user-facing functions, helper functions, and smoke tests of the current workflows.
 
-It is not intended to replace inline MATLAB docstrings.  
-Its purpose is to make recent architecture changes discoverable from markdown documentation.
+It does not replace the help text in the MATLAB files (`help <function>`).
 
 ## Core Entry Points
 
@@ -34,6 +33,33 @@ Its purpose is to make recent architecture changes discoverable from markdown do
   - `useArxiv`
   - `saveRawResponses`
   - `appendToCandidates`
+
+### `src/pipeline/run_batch_from_institutions_list.m`
+- Runs `run_pipeline` for every institution in a reviewed list and merges the results
+- Writes `batch_meta.json`, `institutions_used.csv`, `batch_summary.csv`, `batch_search_results.jsonl` / `.xlsx` and `batch_comparison.xlsx`; supports `dryRun`
+
+### `src/pipeline/build_first_author_affiliations.m`
+- Counts the first-author affiliations among the output works, for the Summary sheet
+
+### `src/pipeline/load_run_conditions.m`
+- Reads the conditions recorded in a run or batch folder, ready to pass back to `run_pipeline` or `run_batch_from_institutions_list`
+
+### `src/pipeline/export_run_code.m`
+- Writes a script that repeats a recorded run or batch
+
+### `src/pipeline/preview_search_count.m`
+- Returns the OpenAlex match count without creating run outputs
+
+## Utility Functions
+
+### `src/util/resolve_project_path.m`
+- Resolves relative paths against the project root, not the current folder
+
+### `src/util/search_results_csv_table.m`
+- Column selection and order of `search_results.csv`
+
+### `src/util/check_python_env.m`
+- Reports whether MATLAB is using the repository `venv/`
 
 ## Candidate Ledger Functions
 
@@ -76,6 +102,7 @@ Its purpose is to make recent architecture changes discoverable from markdown do
   - abstract requirement
   - retraction exclusion
   - institution IDs
+  - publication dates, country codes, and document types
   - `cited_by_count` min/max
 
 ### `src/openalex/fetch_citing_works.m`
@@ -93,6 +120,24 @@ Its purpose is to make recent architecture changes discoverable from markdown do
 ### `src/openalex/load_institutions_list.m`
 - Validates and groups institution CSV input
 - Returns one row per target account, not one row per CSV line
+
+### `src/openalex/lookup_institution_id.m`
+- Searches OpenAlex institutions by name and lists their IDs
+
+### `src/openalex/resolve_institution_ids.m` / `require_institution_ids.m`
+- Turns an institution name into IDs: whole-name matches only; stops with a candidate list when none matches or several share the name
+
+### `src/openalex/normalize_institution_name.m` / `match_first_author.m`
+- Compares institution names as whole names and judges the first author's affiliation
+
+### `src/openalex/check_institution_ids.m`
+- Looks up listed institution IDs and reports names that do not fit their account
+
+### `src/openalex/promote_reviewed_institutions_csv.m`
+- Copies the reviewed candidate CSV to the batch input, keeping a backup
+
+### `src/openalex/fetch_arxiv_works.m` / `build_arxiv_query.m`
+- Fetches arXiv preprints with the same query syntax
 
 ## Adapter Functions
 
@@ -137,11 +182,11 @@ Its purpose is to make recent architecture changes discoverable from markdown do
 
 ### `src/export/excel_write_overview.m`
 - Overview sheet builder
-- Includes `fwci`, `citation_percentile`, and `repro_signal_score`
+- Includes the first author and affiliation, `fwci`, `citation_percentile`, and `repro_signal_score`
 
 ### `src/export/excel_write_detail.m`
 - Detail sheet builder
-- Includes repro-signal breakdown columns
+- Includes repro-signal breakdown columns, `funders` and `awards`
 
 ### `src/export/export_excel_workbook.m`
 - Top-level Excel export entry point
@@ -154,6 +199,12 @@ Its purpose is to make recent architecture changes discoverable from markdown do
 ### `src/export/export_candidates_md.m`
 - Exports `status="reviewed"` rows to EasyMolKit-ready Markdown
 - Generates DOI links and initial Tier values from `repro_signal_score`
+
+### `src/export/excel_limit_column_widths.m`
+- Caps Excel column widths (`title` 60, `abstract` 80, others 40) without wrapping
+
+### `src/export/write_batch_comparison_xlsx.m`
+- Per-institution, per-year comparison workbook of a batch
 
 ## Topicmap Example Functions
 
@@ -213,7 +264,7 @@ These functions live under `examples/+topicmap/`. They are intentionally outside
 ## Topicmap Example Entry Point
 
 ### `examples/topic_map_pipeline.m`
-- Runs the single Phase Q topic-map flow end to end
+- Runs the topic-map flow end to end
 - Executes:
   - `search_results.jsonl` ingestion
   - BERT-Base embedding
@@ -224,17 +275,24 @@ These functions live under `examples/+topicmap/`. They are intentionally outside
 
 ## Runtime Artifact Model
 
-Current architecture is table-first internally:
+The pipeline works on MATLAB tables internally:
 
 1. API responses are normalized into typed MATLAB tables
 2. The final in-memory result is returned as `run_pipeline(...).T`
-3. `search_results.jsonl` is the machine-readable canonical artifact
+3. `search_results.jsonl` is the machine-readable canonical artifact; `logs/run_meta.json` records the conditions of the run
 4. `search_results.csv` and `search_results.xlsx` are derived views
 5. `search_results.mat` preserves the MATLAB table directly
 
-That means the project is no longer CSV-first internally, even though CSV remains part of the output set.
-
 ## Smoke Tests
+
+Run a test by name from the project root:
+
+```matlab
+addpath("test/smoke");
+test_analytics_smoke
+```
+
+Tests that call OpenAlex (for example `test_snowball_smoke` and parts of `test_run_batch_smoke`) use your API quota.
 
 ### `test_phase6a_params_smoke.m`
 - Search parameter handling
@@ -284,11 +342,19 @@ That means the project is no longer CSV-first internally, even though CSV remain
 
 ### `test_topicmap_helpers_smoke.m`
 - Covers helper-level text extraction, cleanup, and matrix-building paths
-- Verifies chapter utilities remain compatible with AnyResearch output rows
+- Covers stopword filtering and plural normalization for `top_terms`
 
 ### `test_topicmap_p3_smoke.m`
-- Covers chapter-script behavior and readiness/error handling
-- Verifies example entry points fail clearly when optional dependencies are absent
+- Covers the topic-map script and its prerequisite check
+- Covers the cluster summary CSV and the map PNG
+
+### More tests
+
+- Search conditions and institution matching: `test_search_correctness_smoke.m`, `test_institution_matching_smoke.m`, `test_first_author_affiliations_smoke.m`
+- Run records, loading and exporting: `test_run_meta_conditions_smoke.m`, `test_batch_meta_smoke.m`, `test_load_run_conditions_smoke.m`, `test_export_run_code_smoke.m`
+- Outputs: `test_excel_export_smoke.m`, `test_output_readability_smoke.m`, `test_excel_config_run_info_smoke.m`
+- Documents (links, English/Japanese structure, version, code names): `test_doc_links.m`, `test_doc_pairs.m`, `test_doc_version.m`, `test_doc_code.m` in `test/unit/`
+- Paths and settings: `test_project_paths_smoke.m`, `test_config_precedence_smoke.m`, `test_run_args_over_env_smoke.m`
 
 ## Related Docs
 

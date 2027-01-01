@@ -3,7 +3,9 @@
 % search_results.jsonl -> BERT 768 -> UMAP 5D -> k-means -> UMAP 2D
 
 %% 0. Parameters
-searchResultsJsonl = "D:\workspace\20260207_ML_MCP\20260329_AnyResearch_dev\result\runs\20260720_210648\search_results.jsonl";
+% Empty = the latest run under <project root>/result/runs. A path can be typed instead
+% (relative paths are resolved against the project root).
+searchResultsJsonl = "";
 maxDocs = 0;
 K = 20;
 nDim5 = 5;
@@ -16,6 +18,18 @@ summaryTopTitles = 3;
 %% 1. Setup
 thisDir = fileparts(mfilename("fullpath"));
 addpath(thisDir);
+projectRoot = fileparts(thisDir);
+addpath(fullfile(projectRoot, "src", "util"));
+if searchResultsJsonl == ""
+    found = dir(fullfile(projectRoot, "result", "runs", "*", "search_results.jsonl"));
+    if isempty(found)
+        error("topicmap:pipeline:NoInput", ...
+            "No search_results.jsonl under result/runs. Run a search first, or set searchResultsJsonl.");
+    end
+    [~, latest] = max(string({found.folder}));
+    searchResultsJsonl = string(fullfile(found(latest).folder, found(latest).name));
+end
+searchResultsJsonl = resolve_project_path(searchResultsJsonl);
 rng(seed, "twister");
 
 cfg = topicmap.setup(searchResultsJsonl);
@@ -115,7 +129,7 @@ meta.outputs = struct( ...
     "pointsCsv", string(coordCsvPath), ...
     "clustersCsv", string(summaryCsvPath), ...
     "mapPng", string(pngPath));
-local_write_json(metaPath, meta);
+write_run_meta(metaPath, meta);   % records paths relative to the project root
 
 fprintf("[topicmap] Wrote %s\n", coordCsvPath);
 fprintf("[topicmap] Wrote %s\n", summaryCsvPath);
@@ -144,15 +158,4 @@ for i = 1:numel(groups)
     typeCounts(i).type = groups(i); %#ok<AGROW>
     typeCounts(i).count = counts(i); %#ok<AGROW>
 end
-end
-
-function local_write_json(filePath, value)
-jsonText = jsonencode(value, PrettyPrint=true);
-fid = fopen(filePath, "w", "n", "UTF-8");
-if fid < 0
-    error("topicmap:pipeline:MetaOpenFailed", ...
-        "Failed to open metadata file: %s", filePath);
-end
-cleanup = onCleanup(@() fclose(fid));
-fprintf(fid, "%s\n", jsonText);
 end

@@ -6,6 +6,10 @@ arguments
     outputPath (1,1) string = "result/candidates/candidates.xlsx"
 end
 
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+inputPath = resolve_project_path(inputPath);
+outputPath = resolve_project_path(outputPath);
+
 local_addpath_util(mfilename('fullpath'));
 T = local_load_candidates(inputPath);
 T = local_reorder_columns(T);
@@ -126,6 +130,7 @@ try
         ws.Application.ActiveWindow.SplitRow = 1;
         ws.Application.ActiveWindow.FreezePanes = true;
         ws.Columns.AutoFit;
+        excel_limit_column_widths(ws, headers);
     catch
     end
 

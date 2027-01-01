@@ -39,23 +39,19 @@ catch ex2
     fprintf('[SKIP] Case2: Python 環境未整備のためスキップ (%s)\n', ex2.message);
 end
 
-%% Case3: Execute only when actual sample PDF exists
-samplePdf = fullfile(projectRoot, 'result', 'tmp', 'pdf_test', 'sample.pdf');
-if ~isfile(samplePdf)
-    fprintf('[SKIP] Case3: サンプル PDF 不在のためスキップ (%s)\n', samplePdf);
-else
-    try
-        result3 = extract_pdf_text_python(string(samplePdf));
-        assert(ischar(result3) || isstring(result3), ...
-            'Case3: 戻り値が string/char 型でない');
-        result3str = strtrim(string(result3));
-        assert(strlength(result3str) > 0, ...
-            'Case3: 実サンプル PDF からの抽出結果が空文字 (PDF または Python 環境を確認してください)');
-        fprintf('[PASS] Case3: サンプル PDF 抽出成功 (len=%d)\n', strlength(result3str));
-    catch ex3
-        fprintf('[SKIP] Case3: 抽出エラー（Python 環境確認）: %s\n', ex3.message);
-    end
-end
+%% Case3: the bundled sample PDF is extracted
+samplePdf = fullfile(projectRoot, 'test', 'fixtures', 'pdf', 'sample_text.pdf');
+assert(isfile(samplePdf), 'Case3: bundled sample PDF not found');
+result3 = extract_pdf_text_python(string(samplePdf));
+assert(contains(string(result3), "MATLAB"), ...
+    'Case3: the sample PDF was not extracted (check the Python environment)');
+fprintf('[PASS] Case3: sample PDF extracted\n');
+
+%% Case4: a repo venv that MATLAB is not using must not pass silently
+addpath(fullfile(projectRoot, 'src', 'util'));
+info = check_python_env();
+assert(info.status ~= "mismatch", 'Case4: %s', info.message);
+fprintf('[PASS] Case4: Python environment %s\n', info.status);
 
 fprintf('\n=== test_extract_pdf_text_python: COMPLETED ===\n\n');
 end

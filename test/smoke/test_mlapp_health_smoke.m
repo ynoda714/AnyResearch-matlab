@@ -2,22 +2,26 @@ function test_mlapp_health_smoke()
 %TEST_MLAPP_HEALTH_SMOKE  Verify the release .mlapp starts independently.
 
 projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
+% The start-up status is 'Ready.' only when a key is configured.
+originalKey = getenv('ANYRESEARCH_OPENALEX_API_KEY');
+keyCleanup = onCleanup(@() setenv('ANYRESEARCH_OPENALEX_API_KEY', originalKey));
+setenv('ANYRESEARCH_OPENALEX_API_KEY', 'OFFLINE_STUB_KEY');
 appSourceDir = fullfile(projectRoot, "src", "app");
-releaseAppPath = fullfile(projectRoot, "AnyResearchApp.mlapp");
+releaseAppPath = release_app_path(projectRoot);
 originalDir = pwd;
 directoryCleanup = onCleanup(@() cd(originalDir));
 
 assert(isfile(releaseAppPath), ...
-    "The release AnyResearchApp.mlapp must exist at the repository root.");
+    "The release AnyResearchApp.mlapp must exist in mlapp/.");
 assert(~local_path_contains(appSourceDir), ...
     "src/app must not be on the MATLAB path for the release .mlapp health check.");
 
 clear AnyResearchApp;
-cd(projectRoot);
+cd(fileparts(releaseAppPath));
 
 candidateClassFiles = string(which("AnyResearchApp", "-all"));
 assert(any(strcmpi(candidateClassFiles, string(releaseAppPath))), ...
-    "AnyResearchApp must resolve to the repository-root .mlapp before startup.");
+    "AnyResearchApp must resolve to the release .mlapp before startup.");
 assert(~any(strcmpi(candidateClassFiles, ...
     string(fullfile(appSourceDir, "AnyResearchApp.m")))), ...
     "The development AnyResearchApp.m must not be a load candidate for this test.");
@@ -25,6 +29,8 @@ assert(~any(strcmpi(candidateClassFiles, ...
 app = AnyResearchApp;
 appCleanup = onCleanup(@() local_delete_app(app));
 drawnow;
+assert(string(AnyResearchApp.resolveProjectRoot()) == string(projectRoot), ...
+    "The release .mlapp must find the repository root (regenerate it from the current src/app).");
 
 loadedClassFile = string(which(class(app)));
 assert(strcmpi(loadedClassFile, string(releaseAppPath)), ...
@@ -115,6 +121,18 @@ startNew = app.StartNewListButton.ButtonPushedFcn;
 startNew(app.StartNewListButton, []);
 assert(app.getReviewedInstitutionsPathForTesting() == "" && contains(string(app.InstitutionsListLabel.Text), "No list"), ...
     "Start new list in the release .mlapp must clear the list and say so." + regenerateHint);
+
+% v2.0.0: Load past conditions and Export code. The buttons are wired in startupFcn.
+conditionButtons = [app.LoadConditionsButton, app.BatchLoadConditionsButton];
+for button = conditionButtons
+    assert(strcmp(button.Text, 'Load past conditions...') && strcmp(button.Visible, 'on') && ~isempty(button.ButtonPushedFcn), ...
+        "The release .mlapp must carry a wired Load past conditions button on Search and Batch." + regenerateHint);
+end
+assert(~isempty(app.ClearCarriedConditionsButton.ButtonPushedFcn) && ~isempty(app.BatchClearCarriedConditionsButton.ButtonPushedFcn), ...
+    "startupFcn of the release .mlapp must assign ButtonPushedFcn for the buttons that clear carried conditions." + regenerateHint);
+assert(strcmp(app.ExportCodeButton.Text, 'Export code') && strcmp(app.ExportCodeButton.Visible, 'on') ...
+    && strcmp(app.ExportCodeButton.Enable, 'off') && ~isempty(app.ExportCodeButton.ButtonPushedFcn), ...
+    "The release .mlapp must carry a wired Export code button, disabled at start." + regenerateHint);
 
 delete(app);
 assert(~isvalid(app), "The release app must close cleanly when deleted.");

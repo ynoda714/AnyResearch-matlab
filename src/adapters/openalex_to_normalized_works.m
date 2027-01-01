@@ -48,6 +48,8 @@ sourceNameVal = optional_string_column(source, "source_name");
 openAccessUrl = optional_string_column(source, "open_access_url");
 topicsVal = optional_string_column(source, "topics");
 languageVal = optional_string_column(source, "language");
+fundersVal = optional_string_column(source, "funders");
+awardsVal = optional_string_column(source, "awards");
 
 recordId = local_force_len_string(recordId, n);
 titleText = local_force_len_string(titleText, n);
@@ -75,6 +77,8 @@ sourceNameVal = local_force_len_string(sourceNameVal, n);
 openAccessUrl = local_force_len_string(openAccessUrl, n);
 topicsVal = local_force_len_string(topicsVal, n);
 languageVal = local_force_len_string(languageVal, n);
+fundersVal = local_force_len_string(fundersVal, n);
+awardsVal = local_force_len_string(awardsVal, n);
 
 % M13: DOI normalization (lowercase + trim)
 doiNormalized = lower(strtrim(doiValue));
@@ -117,7 +121,9 @@ normalizedWorks = table( ...
     openAccessUrl, ...
     topicsVal, ...
     languageVal, ...
-    'VariableNames', {'record_id', 'title', 'abstract', 'openalex_id', 'doi', 'doi_normalized', 'publication_year', 'publication_date', 'cited_by_count', 'fwci', 'citation_percentile', 'counts_by_year', 'is_retracted', 'best_oa_pdf_url', 'license', 'referenced_works_count', 'source_dataset', 'first_author_name', 'first_author_institutions', 'last_author_name', 'last_author_institutions', 'mentions_dataset', 'mentions_code', 'mentions_library', 'mentions_metrics', 'repro_signal_score', 'matlab_mentioned', 'is_oa', 'type', 'source_name', 'open_access_url', 'topics', 'language'} ...
+    fundersVal, ...
+    awardsVal, ...
+    'VariableNames', {'record_id', 'title', 'abstract', 'openalex_id', 'doi', 'doi_normalized', 'publication_year', 'publication_date', 'cited_by_count', 'fwci', 'citation_percentile', 'counts_by_year', 'is_retracted', 'best_oa_pdf_url', 'license', 'referenced_works_count', 'source_dataset', 'first_author_name', 'first_author_institutions', 'last_author_name', 'last_author_institutions', 'mentions_dataset', 'mentions_code', 'mentions_library', 'mentions_metrics', 'repro_signal_score', 'matlab_mentioned', 'is_oa', 'type', 'source_name', 'open_access_url', 'topics', 'language', 'funders', 'awards'} ...
     );
 end
 

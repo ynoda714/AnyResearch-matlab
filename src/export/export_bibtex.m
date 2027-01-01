@@ -42,6 +42,10 @@ arguments
     options.outputRis    (1,1) string  = ""
 end
 
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+jsonlPath = resolve_project_path(jsonlPath);
+outDir = resolve_project_path(outDir);
+
 result.bib_path    = "";
 result.ris_path    = "";
 result.rows_written = int32(0);

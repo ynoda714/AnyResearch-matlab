@@ -6,6 +6,10 @@ arguments
     outputPath (1,1) string = "result/candidates/repro_candidates.md"
 end
 
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+inputPath = resolve_project_path(inputPath);
+outputPath = resolve_project_path(outputPath);
+
 local_addpath_util(mfilename('fullpath'));
 if ~isfile(inputPath)
     error("export_candidates_md:InputNotFound", "Input file not found: %s", inputPath);

@@ -3,6 +3,8 @@ arguments
     runDir (1,1) string
 end
 
+runDir = resolve_project_path(runDir);
+
 if ~isfolder(runDir)
     error("load_run:RunDirNotFound", "Run directory not found: %s", runDir);
 end

@@ -8,8 +8,9 @@
 %   pdf_path: Path to the PDF file
 %   text: Extracted text (empty string on failure)
 
-if count(py.sys.path,'src/python') == 0
-    insert(py.sys.path,int32(0),'src/python');
+modulePath = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'python');
+if count(py.sys.path, modulePath) == 0
+    insert(py.sys.path,int32(0),modulePath);
 end
 
 try

@@ -21,7 +21,7 @@ arguments
     opts.maxPages (1,1) double {mustBeInteger(opts.maxPages), mustBePositive(opts.maxPages)} = 1
     opts.mailto (1,1) string = ""
     opts.apiKey (1,1) string = ""
-    opts.selectFields (1,1) string = "id,doi,display_name,publication_year,publication_date,cited_by_count,fwci,citation_normalized_percentile,counts_by_year,referenced_works_count,is_retracted,abstract_inverted_index,authorships,open_access,primary_location,best_oa_location,type,language,topics"
+    opts.selectFields (1,1) string = "id,doi,display_name,publication_year,publication_date,cited_by_count,fwci,citation_normalized_percentile,counts_by_year,referenced_works_count,is_retracted,abstract_inverted_index,authorships,open_access,primary_location,best_oa_location,type,language,topics,funders,awards"
     opts.firstAuthorInstitution (1,1) string = ""
     opts.firstAuthorInstitutionKeywords string = strings(0,1)
     opts.firstAuthorInstitutionIds string = strings(0,1)
@@ -34,8 +34,9 @@ arguments
     opts.rawResponseDir (1,1) string = ""
 end
 
+% Characters that would break the query string are percent-encoded in filter values.
 % If filterCountryCode is specified, append it to the filter
-effectiveFilter = string(opts.filter);
+effectiveFilter = local_encode_reserved(opts.filter);
 countryExpr = normalize_country_expression(opts.filterCountryCode);
 if countryExpr ~= ""
     effectiveFilter = effectiveFilter + ",authorships.institutions.country_code:" + countryExpr;
@@ -44,7 +45,8 @@ end
 % Query grammar (ADR-004): "all" goes to search=, "title_and_abstract" becomes a filter.
 searchParams = build_openalex_search_params(opts.searchQuery, opts.searchField);
 if searchParams.filterPart ~= ""
-    effectiveFilter = effectiveFilter + "," + searchParams.filterPart;
+    % "+" inside a search term is literal text, unlike the AND "+" of the country filter.
+    effectiveFilter = effectiveFilter + "," + replace(local_encode_reserved(searchParams.filterPart), "+", "%2B");
 end
 % Spaces and quotes in the filter value must be percent-encoded; "+" (AND) and "|" stay literal.
 effectiveFilter = replace(replace(effectiveFilter, " ", "%20"), """", "%22");
@@ -59,7 +61,7 @@ end
 
 baseUrl = "https://api.openalex.org/works";
 cursor = "*";
-rowCells = cell(0,27);
+rowCells = cell(0,30);
 pageCount = 0;
 requestCount = 0;
 dropFirstAuthorMismatchCount = 0;
@@ -139,15 +141,10 @@ while pageCount < effectiveMaxPages
     droppedInPage = 0;
     for i = 1:numel(results)
         w = results(i);
-        [firstAuthorName, firstAuthorInstitutions, firstAuthorInstitutionIds] = local_extract_first_author_institutions(w);
+        [firstAuthorName, firstAuthorInstitutions, firstAuthorInstitutionIds, affiliations] = local_extract_first_author_institutions(w);
         [lastAuthorName, lastAuthorInstitutions, lastAuthorInstitutionIds] = local_extract_last_author_institutions(w);
 
-        if ~isempty(firstAuthorIds) && ~local_match_first_author_institution_ids(firstAuthorInstitutionIds, firstAuthorIds)
-            dropFirstAuthorMismatchCount = dropFirstAuthorMismatchCount + 1;
-            droppedInPage = droppedInPage + 1;
-            continue;
-        end
-        if isempty(firstAuthorIds) && ~isempty(firstAuthorKeywords) && ~local_match_first_author_institution_names(firstAuthorInstitutions, firstAuthorKeywords)
+        if ~match_first_author(firstAuthorInstitutionIds, firstAuthorInstitutions, firstAuthorIds, firstAuthorKeywords)
             dropFirstAuthorMismatchCount = dropFirstAuthorMismatchCount + 1;
             droppedInPage = droppedInPage + 1;
             continue;
@@ -185,6 +182,8 @@ while pageCount < effectiveMaxPages
         openAccessUrl = local_get_oa_url(w);
         topicsVal = local_get_first_topic(w);
         languageVal = local_get_field(w, 'language');
+        fundersVal = local_get_funders(w);
+        awardsVal = local_get_awards(w);
 
         rowCells(end+1, :) = { ...
             string(openalexId), ...
@@ -213,7 +212,10 @@ while pageCount < effectiveMaxPages
             string(sourceNameVal), ...
             string(openAccessUrl), ...
             string(topicsVal), ...
-            string(languageVal) ...
+            string(languageVal), ...
+            affiliations, ...
+            string(fundersVal), ...
+            string(awardsVal) ...
             }; %#ok<AGROW>
         keptInPage = keptInPage + 1;
     end
@@ -231,11 +233,12 @@ while pageCount < effectiveMaxPages
 end
 
 if isempty(rowCells)
-    worksTable = table('Size', [0 27], ...
-        'VariableTypes', {'string','string','string','string','double','string','double','double','string','double','string','string','double','string','string','string','string','string','string','string','string','double','string','string','string','string','string'}, ...
-        'VariableNames', {'openalex_id','title','abstract','doi','publication_year','publication_date','cited_by_count','fwci','citation_percentile','counts_by_year','is_retracted','best_oa_pdf_url','license','referenced_works_count','source_dataset','first_author_name','first_author_institutions','first_author_institution_ids','last_author_name','last_author_institutions','last_author_institution_ids','is_oa','type','source_name','open_access_url','topics','language'});
+    worksTable = table('Size', [0 30], ...
+        'VariableTypes', {'string','string','string','string','double','string','double','double','string','double','string','string','double','string','string','string','string','string','string','string','string','double','string','string','string','string','string','string','string','string'}, ...
+        'VariableNames', {'openalex_id','title','abstract','doi','publication_year','publication_date','cited_by_count','fwci','citation_percentile','counts_by_year','is_retracted','best_oa_pdf_url','license','referenced_works_count','source_dataset','first_author_name','first_author_institutions','first_author_institution_ids','last_author_name','last_author_institutions','last_author_institution_ids','is_oa','type','source_name','open_access_url','topics','language','first_author_affiliations','funders','awards'});
 else
-    worksTable = cell2table(rowCells, 'VariableNames', {'openalex_id','title','abstract','doi','publication_year','publication_date','cited_by_count','fwci','citation_percentile','counts_by_year','is_retracted','best_oa_pdf_url','license','referenced_works_count','source_dataset','first_author_name','first_author_institutions','first_author_institution_ids','last_author_name','last_author_institutions','last_author_institution_ids','is_oa','type','source_name','open_access_url','topics','language'});
+    worksTable = cell2table(rowCells, 'VariableNames', {'openalex_id','title','abstract','doi','publication_year','publication_date','cited_by_count','fwci','citation_percentile','counts_by_year','is_retracted','best_oa_pdf_url','license','referenced_works_count','source_dataset','first_author_name','first_author_institutions','first_author_institution_ids','last_author_name','last_author_institutions','last_author_institution_ids','is_oa','type','source_name','open_access_url','topics','language','first_author_affiliations','funders','awards'});
+    worksTable.first_author_affiliations = string(worksTable.first_author_affiliations);
     worksTable.openalex_id = string(worksTable.openalex_id);
     worksTable.title = string(worksTable.title);
     worksTable.abstract = string(worksTable.abstract);
@@ -263,6 +266,8 @@ else
     worksTable.open_access_url = string(worksTable.open_access_url);
     worksTable.topics = string(worksTable.topics);
     worksTable.language = string(worksTable.language);
+    worksTable.funders = string(worksTable.funders);
+    worksTable.awards = string(worksTable.awards);
 end
 
 meta = struct();
@@ -356,6 +361,47 @@ if isstruct(t) && numel(t) >= 1
 end
 end
 
+function text = local_get_funders(w)
+% Funder names of a work, joined with "; ".
+names = strings(0,1);
+items = local_get_items(w, 'funders');
+for i = 1:numel(items)
+    names(end+1,1) = local_get_field(items{i}, 'display_name'); %#ok<AGROW>
+end
+text = strjoin(unique(names(names ~= ""), 'stable'), "; ");
+end
+
+function text = local_get_awards(w)
+% "funder: award number" of each award, joined with "; ". The award title stands in for a missing number.
+entries = strings(0,1);
+items = local_get_items(w, 'awards');
+for i = 1:numel(items)
+    funder = local_get_field(items{i}, 'funder_display_name');
+    label = local_get_field(items{i}, 'funder_award_id');
+    if label == ""
+        label = local_get_field(items{i}, 'display_name');
+    end
+    parts = [funder, label];
+    entries(end+1,1) = strjoin(parts(parts ~= ""), ": "); %#ok<AGROW>
+end
+text = strjoin(unique(entries(entries ~= ""), 'stable'), "; ");
+end
+
+function items = local_get_items(w, fieldName)
+% jsondecode gives a struct array, or a cell array when the objects have different keys.
+items = {};
+if ~isfield(w, fieldName) || isempty(w.(fieldName))
+    return;
+end
+raw = w.(fieldName);
+if isstruct(raw)
+    raw = num2cell(raw);
+end
+if iscell(raw)
+    items = raw(cellfun(@isstruct, raw));
+end
+end
+
 function val = local_get_field(s, fieldName)
 if isfield(s, fieldName)
     v = s.(fieldName);
@@ -420,7 +466,8 @@ tokens = tokens(tokens ~= "");
 abstractText = strtrim(strjoin(tokens, " "));
 end
 
-function [firstAuthorName, names, ids] = local_extract_first_author_institutions(work)
+function [firstAuthorName, names, ids, affiliations] = local_extract_first_author_institutions(work)
+affiliations = "[]";
 firstAuthorName = "";
 names = "";
 ids = "";
@@ -452,8 +499,11 @@ end
 insts = firstAuth.institutions;
 vals = strings(0,1);
 idVals = strings(0,1);
+pairs = struct('id', {}, 'name', {});
 for i = 1:numel(insts)
     inst = insts(i);
+    pair = struct('id', local_get_field(inst, 'id'), 'name', local_get_field(inst, 'display_name'));
+    pairs(end+1) = pair; %#ok<AGROW>
     if isfield(inst, 'display_name') && ~isempty(inst.display_name)
         vals(end+1) = string(inst.display_name); %#ok<AGROW>
     end
@@ -461,6 +511,7 @@ for i = 1:numel(insts)
         idVals(end+1) = string(inst.id); %#ok<AGROW>
     end
 end
+affiliations = string(jsonencode(pairs));
 if ~isempty(vals)
     names = strjoin(vals, " | ");
 end
@@ -519,42 +570,9 @@ if ~isempty(idVals)
 end
 end
 
-function tf = local_match_first_author_institution_names(instNames, targets)
-targets = string(targets);
-targets = lower(strtrim(targets));
-targets = targets(targets ~= "");
-if isempty(targets)
-    tf = true;
-    return;
-end
-
-instText = lower(string(instNames));
-tf = false;
-for k = 1:numel(targets)
-    if contains(instText, targets(k))
-        tf = true;
-        return;
-    end
-end
-end
-
-function tf = local_match_first_author_institution_ids(instIds, targets)
-targets = local_resolve_first_author_ids(targets);
-if isempty(targets)
-    tf = true;
-    return;
-end
-
-idText = lower(string(instIds));
-idText = replace(idText, "https://openalex.org/", "");
-idText = replace(idText, "http://openalex.org/", "");
-tf = false;
-for k = 1:numel(targets)
-    if contains(idText, targets(k))
-        tf = true;
-        return;
-    end
-end
+function v = local_encode_reserved(v)
+v = replace(string(v), "%", "%25");
+v = replace(replace(v, "&", "%26"), "#", "%23");
 end
 
 function rawJson = local_webread_with_retry(url, timeoutSec)

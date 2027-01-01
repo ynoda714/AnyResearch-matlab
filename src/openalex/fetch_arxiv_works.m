@@ -6,7 +6,8 @@ function [worksTable, meta] = fetch_arxiv_works(opts)
 %
 % Options:
 %   searchQuery       (string) -- Search terms. Accepts same syntax as main_run_pipeline
-%                                  query: spaces = AND, | = OR, "phrase" = phrase match.
+%                                  query: spaces = AND, | = OR, "phrase", ( ) grouping.
+%   searchField       (string) -- "all" (default) or "title_and_abstract".
 %   category          (string) -- arXiv subject category e.g. "cs.LG". "" = no filter.
 %   fromDate          (string) -- Start date "YYYY-MM-DD". "" = no filter.
 %   toDate            (string) -- End date "YYYY-MM-DD". "" = no filter.
@@ -25,6 +26,7 @@ function [worksTable, meta] = fetch_arxiv_works(opts)
 arguments
     opts.searchQuery       (1,1) string = ""
     opts.category          (1,1) string = ""
+    opts.searchField       (1,1) string = "all"
     opts.fromDate          (1,1) string = ""
     opts.toDate            (1,1) string = ""
     opts.maxResults        (1,1) double = 100
@@ -38,8 +40,8 @@ end
 BASE_URL  = "http://export.arxiv.org/api/query";
 PAGE_SIZE = 200;  % records per single request (arXiv allows up to 2000)
 
-searchQ = local_build_arxiv_query( ...
-    opts.searchQuery, opts.category, opts.fromDate, opts.toDate);
+addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util'));
+searchQ = build_arxiv_query(opts.searchQuery, opts.searchField, opts.fromDate, opts.toDate, opts.category);
 if searchQ == ""
     error("fetch_arxiv_works:EmptyQuery", ...
         "searchQuery (or category/date filter) must be non-empty.");
@@ -137,111 +139,6 @@ try
     savedPath = outPath;
 catch ex
     log_warn("Failed to save arXiv raw response (continuing): %s", ex.message);
-end
-end
-
-% ─── Local: Query builder ─────────────────────────────────────────────────────
-
-function q = local_build_arxiv_query(searchQuery, category, fromDate, toDate)
-% Converts OpenAlex-style query string to arXiv search_query URL segment.
-%
-% Conversion rules (applied in order):
-%   1. "phrase" (double-quoted) -> all:%22phrase%22
-%   2. | (pipe) between terms   -> +OR+
-%   3. space between terms      -> +AND+
-%   4. each token prefixed with all:
-% Then appends date filter (submittedDate) and category filter if specified.
-
-q  = "";
-sq = strtrim(searchQuery);
-
-if sq ~= ""
-    % Step 1: Extract quoted phrases and replace with placeholders
-    phrases      = {};
-    placeholders = {};
-    phIdx = 1;
-    while true
-        [tok, tokStart, tokEnd] = regexp(sq, '"([^"]*)"', 'tokens', 'start', 'end', 'once');
-        if isempty(tok)
-            break;
-        end
-        ph    = sprintf('__PH%d__', phIdx);
-        phIdx = phIdx + 1;
-        sq    = [sq(1:tokStart-1), ph, sq(tokEnd+1:end)];
-        phrases{end+1}      = tok{1}; %#ok<AGROW>
-        placeholders{end+1} = ph;     %#ok<AGROW>
-    end
-
-    % Step 2-4: Split by | (OR groups), then by space (AND tokens), prefix all:
-    orParts  = strsplit(sq, '|');
-    orTokens = strings(0, 1);
-    for oi = 1:numel(orParts)
-        part     = strtrim(orParts{oi});
-        andParts = strsplit(part, ' ');
-        andToks  = strings(0, 1);
-        for ai = 1:numel(andParts)
-            t = strtrim(andParts{ai});
-            if t == ""
-                continue;
-            end
-            % Restore phrase placeholder -> all:%22encoded+phrase%22
-            phMatched = false;
-            for pi = 1:numel(placeholders)
-                if t == placeholders{pi}
-                    encoded = strrep(phrases{pi}, ' ', '+');
-                    t = "all:%22" + encoded + "%22";
-                    phMatched = true;
-                    break;
-                end
-            end
-            if ~phMatched
-                t = "all:" + t;
-            end
-            andToks(end+1) = t; %#ok<AGROW>
-        end
-        if ~isempty(andToks)
-            orTokens(end+1) = strjoin(andToks, "+AND+"); %#ok<AGROW>
-        end
-    end
-
-    if ~isempty(orTokens)
-        q = strjoin(orTokens, "+OR+");
-    end
-end
-
-% Date filter: submittedDate:[YYYYMMDD0000+TO+YYYYMMDD2359]
-fd = strtrim(fromDate);
-td = strtrim(toDate);
-if fd ~= "" || td ~= ""
-    if fd == ""
-        fd = "19000101";
-    else
-        fd = strrep(fd, "-", "");
-    end
-    fd = fd + "0000";
-    if td == ""
-        td = "21001231";
-    else
-        td = strrep(td, "-", "");
-    end
-    td = td + "2359";
-    dateFilter = "submittedDate:[" + fd + "+TO+" + td + "]";
-    if q == ""
-        q = dateFilter;
-    else
-        q = q + "+AND+" + dateFilter;
-    end
-end
-
-% Category filter: cat:<value>
-cat = strtrim(category);
-if cat ~= ""
-    catFilter = "cat:" + cat;
-    if q == ""
-        q = catFilter;
-    else
-        q = q + "+AND+" + catFilter;
-    end
 end
 end
 

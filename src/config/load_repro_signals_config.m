@@ -10,16 +10,11 @@ end
 
 cfg = local_default_config();
 
-resolvedPath = configPath;
-if resolvedPath == ""
-    candidates = ["config/repro_signals.json", "../../config/repro_signals.json", "../../../config/repro_signals.json"];
-    for ci = 1:numel(candidates)
-        if isfile(candidates(ci))
-            resolvedPath = candidates(ci);
-            break;
-        end
-    end
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+if configPath == ""
+    configPath = "config/repro_signals.json";
 end
+resolvedPath = resolve_project_path(configPath);
 
 if resolvedPath ~= "" && isfile(resolvedPath)
     raw = jsondecode(fileread(resolvedPath));

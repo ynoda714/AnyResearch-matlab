@@ -17,12 +17,19 @@
 %     fromDate        : Start date "YYYY-MM-DD" (optional)
 %     toDate          : End date "YYYY-MM-DD" (optional)
 %
+%   [Name=Value options]
+%     requireAbstract : Require abstracts (default: true)
+%     maxRecords      : Maximum records per institution (default: maxPages * 100)
+%
 %   [Return value] result struct
 %     .batch_id, .batch_dir
 %     .summary_csv
 %     .batch_search_results_jsonl, .batch_search_results_xlsx
 %     .candidates_jsonl / .xlsx / .md  (when appendToCandidates=true and generated)
 %     .total_institutions, .success_count, .failed_count
+%     .institution_id_check      : "ok" or "failed" (the lookup did not run)
+%     .institution_id_mismatches : table of included rows whose ID is not the account
+%     .accounts_without_targets  : accounts in the list that did not run (no included ID)
 
 arguments
     institutionsCsv (1,1) string = "data/list/institutions.csv"
@@ -34,6 +41,7 @@ arguments
     % ── Layer 0: Search filters ─────────────────────────────────────────────
     options.language                   (1,1) string  = "en"
     options.requireOpenAccess          (1,1) logical = true
+    options.requireAbstract            (1,1) logical = true
     options.filterCountryCode          (1,1) string  = ""
     options.sortBy                     (1,1) string  = ""
     options.searchField                (1,1) string  = "all"
@@ -44,6 +52,7 @@ arguments
     options.topN                       (1,1) double  = 10
     % ── Layer 0: Advanced parameters (use defaults) ─────────────────────
     options.maxPages                   (1,1) double  = 10
+    options.maxRecords                 (1,1) double  = NaN
     options.candidateMaxPages          (1,1) double  = 10
     options.firstAuthorFilterMode      (1,1) string  = "two_stage"
     % ── Layer 1: PDF extension ──────────────────────────────────────────────
@@ -55,17 +64,31 @@ arguments
     options.dryRun                     (1,1) logical = false
 end
 
-%% Validation
-if ~isfile(institutionsCsv)
-    error("run_batch_from_institutions_list:InputNotFound", ...
-        "institutions CSV not found: %s", institutionsCsv);
-end
-
 %% Path setup (same approach as run_pipeline)
 thisDir     = fileparts(mfilename('fullpath'));   % src/pipeline/
 srcDir      = fileparts(thisDir);                 % src/
 projectRoot = fileparts(srcDir);                  % project root
 local_addpath_all(projectRoot);
+
+conditions = options;
+conditions.institutionsCsv = condition_path(institutionsCsv);
+conditions.query = query;
+conditions.fromDate = fromDate;
+conditions.toDate = toDate;
+conditions.batchRootDir = condition_path(options.batchRootDir);
+conditions.ledgerPath = condition_path(options.ledgerPath);
+institutionsCsv      = resolve_project_path(institutionsCsv);
+options.batchRootDir = resolve_project_path(options.batchRootDir);
+options.ledgerPath   = resolve_project_path(options.ledgerPath);
+
+%% Validation
+if ~isnan(options.maxRecords) && (~isfinite(options.maxRecords) || options.maxRecords < 1 || options.maxRecords ~= round(options.maxRecords))
+    error('run_batch_from_institutions_list:InvalidInput', 'maxRecords must be a positive integer.');
+end
+if ~isfile(institutionsCsv)
+    error("run_batch_from_institutions_list:InputNotFound", ...
+        "institutions CSV not found: %s", institutionsCsv);
+end
 
 %% Load reviewed institution targets
 try
@@ -86,16 +109,45 @@ catch ex
 end
 
 %% Create batch directory
-batchId  = string(datetime('now', 'Format', 'yyyyMMdd_HHmmss'));
-batchDir = string(fullfile(options.batchRootDir, batchId));
-if ~isfolder(batchDir)
-    mkdir(batchDir);
-end
+[batchId, batchDir] = reserve_timestamp_directory(options.batchRootDir);
+metaPath = string(fullfile(batchDir, "batch_meta.json"));
+batchMeta = struct();
+batchMeta.batch_id = batchId;
+batchMeta.mode = "batch";
+batchMeta.status = "running";
+batchMeta.created_at = string(datetime('now', 'Format', 'yyyy-MM-dd''T''HH:mm:ss'));
+batchMeta.conditions = conditions;
+batchMeta.institutions_list = struct('path', conditions.institutionsCsv, 'copy', "institutions_used.csv", ...
+    'targets', {{}}, 'accounts_without_targets', {{}}, ...
+    'id_check', struct('state', "", 'mismatches', {{}}));
+batchMeta.institutions = {};
+batchMeta.results = struct('success_count', 0, 'failed_count', 0, 'dry_run_count', 0);
+batchMeta.environment = struct('matlab_version', string(version));
+try
+    copyfile(institutionsCsv, fullfile(batchDir, "institutions_used.csv"));
+    write_run_meta(metaPath, batchMeta);
 batchRunsDir = string(fullfile(batchDir, "runs"));
 
 overview = local_collect_target_overview(institutionsCsv, targets);
 log_info("batch_id=%s  institutions=%d", batchId, height(targets));
 local_log_target_overview(overview, targets);
+for leftOut = 1:numel(overview.accounts_without_targets)
+    log_warn('"%s": no row with include=1 and an institution ID -- this account is not searched', ...
+        overview.accounts_without_targets(leftOut));
+end
+[idCheck, idMismatches] = local_check_target_ids(targets);
+for j = 1:height(targets)
+    item = struct('account', string(targets.account(j)), ...
+        'institution_ids', {cellstr(string(targets.institution_ids{j}(:)))});
+    batchMeta.institutions_list.targets{end+1} = item;
+end
+batchMeta.institutions_list.accounts_without_targets = cellstr(overview.accounts_without_targets(:));
+batchMeta.institutions_list.id_check.state = idCheck;
+for j = 1:height(idMismatches)
+    batchMeta.institutions_list.id_check.mismatches{end+1} = struct( ...
+        'account', string(idMismatches.account(j)), 'id', string(idMismatches.id(j)), ...
+        'display_name', string(idMismatches.display_name(j)));
+end
 
 %% Institution loop
 summaryRows = cell(height(targets), 8);
@@ -130,6 +182,7 @@ for i = 1:height(targets)
                 runRootDir=batchRunsDir, ...
                 language=options.language, ...
                 requireOpenAccess=options.requireOpenAccess, ...
+                requireAbstract=options.requireAbstract, ...
                 filterCountryCode=options.filterCountryCode, ...
                 sortBy=options.sortBy, ...
                 searchField=options.searchField, ...
@@ -137,7 +190,7 @@ for i = 1:height(targets)
                 citedByMin=options.citedByMin, ...
                 citedByMax=options.citedByMax, ...
                 topN=options.topN, ...
-                maxPages=options.maxPages, ...
+                maxPages=options.maxPages, maxRecords=options.maxRecords, ...
                 candidateMaxPages=options.candidateMaxPages, ...
                 firstAuthorFilterMode=options.firstAuthorFilterMode, ...
                 enablePdfDownload=options.enablePdfDownload, ...
@@ -177,6 +230,14 @@ for i = 1:height(targets)
         log_error("[%s] run_pipeline failed: %s", acc, errMsg);
     end
 
+    item = struct('account', acc, 'institution_ids', {cellstr(instIds(:))}, ...
+        'status', status, 'run_id', runId, 'error_message', string(mask_api_key(errMsg)));
+    if status == "ok"
+        item.rows_fetched = rowsFetched;
+    elseif status == "dry_run"
+        item.api_total_matches = rowsFetched;
+    end
+    batchMeta.institutions{end+1} = item;
     summaryRows(i, :) = {batchId, runId, acc, instIdText, status, rowsFetched, errMsg, filterText};
 end
 
@@ -226,6 +287,9 @@ result.summary_csv                = summaryPath;
 result.batch_search_results_jsonl = batchJsonlPath;
 result.batch_search_results_xlsx  = batchXlsxPath;
 result.dry_run                   = options.dryRun;
+result.institution_id_check      = idCheck;
+result.institution_id_mismatches = idMismatches;
+result.accounts_without_targets  = overview.accounts_without_targets;
 result.total_institutions = int32(height(targets));
 result.success_count      = int32(nnz(string(summaryTbl.status) == "ok"));
 result.failed_count       = int32(nnz(string(summaryTbl.status) == "failed"));
@@ -251,12 +315,31 @@ if isfile(compXlsx)
     result.batch_comparison_xlsx = compXlsx;
 end
 
+batchMeta.results = struct('success_count', result.success_count, ...
+    'failed_count', result.failed_count, 'dry_run_count', result.dry_run_count);
+batchMeta.status = "completed";
+batchMeta.finished_at = string(datetime('now', 'Format', 'yyyy-MM-dd''T''HH:mm:ss'));
+write_run_meta(metaPath, batchMeta);
+catch ex
+    try
+        batchMeta.status = "failed";
+        batchMeta.finished_at = string(datetime('now', 'Format', 'yyyy-MM-dd''T''HH:mm:ss'));
+        batchMeta.error_id = string(ex.identifier);
+        batchMeta.error_message = string(mask_api_key(ex.message));
+        write_run_meta(metaPath, batchMeta);
+    catch metaEx
+        log_warn("Failed to write batch_meta.json for the failed batch: %s", mask_api_key(string(metaEx.message)));
+    end
+    rethrow(ex);
+end
+
 function overview = local_collect_target_overview(institutionsCsv, targets)
 overview = struct();
 overview.targets = int32(height(targets));
 overview.total_ids = int32(sum(double(targets.n_ids)));
 overview.multi_id_targets = int32(nnz(double(targets.n_ids) > 1));
 overview.excluded_rows = int32(0);
+overview.accounts_without_targets = strings(0, 1);
 
 opts = detectImportOptions(institutionsCsv, ...
     "VariableNamingRule", "preserve", ...
@@ -281,6 +364,7 @@ else
     includeVals = local_parse_include_values(L.(includeCol));
 end
 overview.excluded_rows = int32(nnz(validMask & ~includeVals));
+overview.accounts_without_targets = list_accounts_without_targets(accountVals, idVals, includeVals);
 end
 
 function local_log_target_overview(overview, targets)
@@ -298,6 +382,36 @@ for i = 1:height(targets)
         log_warn('"%s": %d ids%s -- confirm this is intended', ...
             targets.account(i), nIds, roleText);
     end
+end
+end
+
+function [state, mismatches] = local_check_target_ids(targets)
+% Warn only: the reviewed list is the user's decision and is not rewritten here.
+accounts = strings(0, 1);
+ids = strings(0, 1);
+for t = 1:height(targets)
+    targetIds = string(targets.institution_ids{t});
+    ids = [ids; targetIds(:)]; %#ok<AGROW>
+    accounts = [accounts; repmat(string(targets.account(t)), numel(targetIds), 1)]; %#ok<AGROW>
+end
+state = "ok";
+mismatches = table(strings(0,1), strings(0,1), strings(0,1), 'VariableNames', {'account', 'id', 'display_name'});
+try
+    projectRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+    apiKey = load_openalex_api_key(fullfile(projectRoot, 'config', 'settings.json'), true);
+    report = check_institution_ids(accounts, ids, apiKey, 30);
+catch ex
+    state = "failed";
+    log_warn("Could not check the institution IDs, continuing: %s", mask_api_key(string(ex.message)));
+    return;
+end
+mismatches = report(report.status == "mismatch", {'account', 'id', 'display_name'});
+for m = 1:height(mismatches)
+    log_warn('"%s": %s is "%s" -- check this row in the institutions list', ...
+        mismatches.account(m), mismatches.id(m), mismatches.display_name(m));
+end
+for u = find(report.status == "unknown")'
+    log_warn('"%s": OpenAlex returned nothing for %s', report.account(u), report.id(u));
 end
 end
 
@@ -322,7 +436,7 @@ end
 function filterText = local_build_target_filter(fromDate, toDate, institutionIds, options)
 filterText = build_openalex_filter( ...
     fromDate, toDate, options.language, options.requireOpenAccess, ...
-    institutionIds, options.filterCountryCode, options.filterType, true, true, options.citedByMin, options.citedByMax);
+    institutionIds, options.filterCountryCode, options.filterType, options.requireAbstract, true, options.citedByMin, options.citedByMax);
 end
 
 function col = local_find_column(vars, candidates)

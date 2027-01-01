@@ -39,9 +39,11 @@ catch ex1
 end
 
 % --- Engine 2: Python pdfminer (fallback) ---
+local_warn_python_env();
 try
-    if count(py.sys.path, 'src/python') == 0
-        insert(py.sys.path, int32(0), 'src/python');
+    modulePath = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'python');
+    if count(py.sys.path, modulePath) == 0
+        insert(py.sys.path, int32(0), modulePath);
     end
     py_mod = py.importlib.import_module('extract_pdf_text');
     py_result = py_mod.extract_text(pdfPath);
@@ -58,5 +60,20 @@ try
 catch ex2
     status  = "error";
     message = "engine1: " + message + " / engine2: " + string(ex2.message);
+end
+end
+
+function local_warn_python_env()
+persistent checked
+if ~isempty(checked)
+    return;
+end
+checked = true;
+if exist('check_python_env', 'file') ~= 2
+    addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util'));
+end
+info = check_python_env();
+if info.status == "mismatch"
+    warning('extract_pdf_text_engine:PythonEnv', '%s', info.message);
 end
 end

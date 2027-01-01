@@ -24,7 +24,7 @@
 %
 %   Write mode:
 %     COM available (Windows + Excel installed) → writes via actxserver
-%       - Supports DOI hyperlinks / header style / auto column width / freeze panes
+%       - Supports DOI hyperlinks / header style / capped column widths / freeze panes
 %     COM unavailable → writecell fallback (Unicode-safe, no formatting)
 %
 %   Character encoding notes:
@@ -36,6 +36,10 @@ arguments
     xlsxPath  (1,1) string
     cfg       (1,1) struct = struct()
 end
+
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+jsonlPath = resolve_project_path(jsonlPath);
+xlsxPath = resolve_project_path(xlsxPath);
 
 % Add src/util to path (resolve dependencies: write_jsonl / read_jsonl, etc.)
 local_addpath_util(mfilename('fullpath'));
@@ -231,9 +235,10 @@ if isfield(spec, 'sectionRows') && ~isempty(spec.sectionRows)
     end
 end
 
-% Auto-fit column widths
+% Auto-fit column widths, up to a limit
 try
     ws.Columns.AutoFit;
+    excel_limit_column_widths(ws, spec.headers);
 catch
 end
 end
@@ -277,9 +282,7 @@ if isfile(p)
     if strcmpi(ext, '.jsonl')
         T = read_jsonl(inputPath);
     else
-        T = readtable(inputPath, "TextType", "string", ...
-            "VariableNamingRule", "preserve", "Delimiter", ",", ...
-            "ReadVariableNames", true);
+        T = local_read_csv(inputPath);
     end
     return;
 end
@@ -287,9 +290,7 @@ end
 % CSV fallback
 csvPath = strrep(p, '.jsonl', '.csv');
 if isfile(csvPath)
-    T = readtable(csvPath, "TextType", "string", ...
-        "VariableNamingRule", "preserve", "Delimiter", ",", ...
-        "ReadVariableNames", true);
+    T = local_read_csv(csvPath);
     return;
 end
 
@@ -300,6 +301,18 @@ end
 % ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 %  Utilities
 % ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+function T = local_read_csv(csvPath)
+% Dates stay text, and empty text cells become "" as they are in the JSONL.
+T = readtable(csvPath, "TextType", "string", ...
+    "VariableNamingRule", "preserve", "DatetimeType", "text", "Delimiter", ",", ...
+    "ReadVariableNames", true);
+for k = 1:width(T)
+    if isstring(T.(k))
+        T.(k)(ismissing(T.(k))) = "";
+    end
+end
+end
 
 function absPath = local_abs_path(path)
 % Convert a relative path to an absolute path

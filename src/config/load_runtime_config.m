@@ -9,27 +9,33 @@ function cfg = load_runtime_config(settingsJsonPath, opts)
 arguments
     settingsJsonPath (1,1) string = ""
     opts.envPrefix (1,1) string = "ANYRESEARCH_"
+    opts.applyEnvOverrides (1,1) logical = true
 end
 
 cfg = local_default_config();
 
 % Load JSON settings file (auto-detect config/settings.json if path is not specified)
-resolvedPath = settingsJsonPath;
-if resolvedPath == ""
-    candidates = ["config/settings.json", "../../config/settings.json", "../../../config/settings.json"];
-    for ci = 1:numel(candidates)
-        if isfile(candidates(ci))
-            resolvedPath = candidates(ci);
-            break;
-        end
-    end
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+if settingsJsonPath == ""
+    settingsJsonPath = "config/settings.json";
 end
+resolvedPath = resolve_project_path(settingsJsonPath);
 
 if resolvedPath ~= "" && isfile(resolvedPath)
     cfg = local_merge(cfg, local_parse_json(resolvedPath));
 end
 
-cfg = local_apply_env(cfg, opts.envPrefix);
+if opts.applyEnvOverrides
+    cfg = local_apply_env(cfg, opts.envPrefix);
+else
+    % Credentials and contact information retain their usual environment precedence.
+    for key = ["api_key", "mailto"]
+        value = getenv(upper(opts.envPrefix + "OPENALEX_" + key));
+        if ~isempty(value)
+            cfg.openalex.(key) = string(value);
+        end
+    end
+end
 end
 
 function cfg = local_default_config()

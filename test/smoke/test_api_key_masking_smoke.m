@@ -35,7 +35,7 @@ outputPath = fullfile(tempdir, 'test_api_key_masking_institutions.csv');
 assert(prepared.status(1) == "api_error", 'T4: expected an api_error row from the invalid API key');
 local_assert_masked_text(prepareOutput, secret, 'T4 command output');
 
-%% T5: Institution-ID resolution does not attach an API key to its request.
+%% T5: Institution-ID resolution must not show the key its requests carry.
 idsOutput = evalc('resolve_institution_ids("MASKING TEST INSTITUTION", "", strings(0, 1), 20);');
 local_assert_masked_text(idsOutput, secret, 'T5 command output');
 

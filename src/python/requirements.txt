@@ -1,4 +1,4 @@
-pdfminer.six
-pdfplumber
-PyPDF2
-pypdfium2
+pdfminer.six==20260107
+pdfplumber==0.11.11
+PyPDF2==3.0.1
+pypdfium2==5.16.1

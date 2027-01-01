@@ -3,8 +3,8 @@ arguments
     runRootDir (1,1) string = "result/runs"
 end
 
-runId = string(datetime('now', 'Format', 'yyyyMMdd_HHmmss'));
-runDir = string(fullfile(runRootDir, runId));
+runRootDir = resolve_project_path(runRootDir);
+[runId, runDir] = reserve_timestamp_directory(runRootDir);
 
 ctx = struct();
 ctx.run_id = runId;

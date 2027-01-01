@@ -24,6 +24,8 @@ arguments
     options.updateValues           string = strings(0, 1)
 end
 
+options.ledgerPath = resolve_project_path(options.ledgerPath);
+
 if ~isfile(options.ledgerPath)
     error("update_candidates_ledger:InputNotFound", ...
         "Ledger file not found: %s", options.ledgerPath);

@@ -5,6 +5,18 @@ thisDir = fileparts(mfilename("fullpath"));
 projectRoot = fullfile(thisDir, "..", "..");
 addpath(fullfile(projectRoot, "examples"));
 
+% A fresh clone has no search results yet: provide a tiny one and remove it afterwards.
+repoRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+runsRoot = fullfile(repoRoot, 'result', 'runs');
+if isempty(dir(fullfile(runsRoot, '*', 'search_results.jsonl')))
+    fixtureDir = fullfile(runsRoot, 'smoke_topicmap_fixture');
+    mkdir(fixtureDir);
+    fixtureCleanup = onCleanup(@() rmdir(fixtureDir, 's')); %#ok<NASGU>
+    fid = fopen(fullfile(fixtureDir, 'search_results.jsonl'), 'w');
+    fprintf(fid, '{"openalex_id":"W1","title":"Sample title","abstract":"Sample abstract."}\n');
+    fclose(fid);
+end
+
 cfg = topicmap.setup();
 
 assert(isstruct(cfg), "Case1: setup must return a struct");

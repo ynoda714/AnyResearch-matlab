@@ -10,6 +10,12 @@ arguments
     opts.reportCsvPath (1,1) string = ""  % If empty, defaults to pdfCacheDir/pdf_download_report.csv
 end
 
+% mask_api_key lives in src/util and the key is read through src/config; make sure both are
+% callable when only src/openalex is on the path.
+srcDir = fileparts(fileparts(mfilename('fullpath')));
+addpath(fullfile(srcDir, 'util'), fullfile(srcDir, 'config'));
+apiKey = load_openalex_api_key(fullfile(fileparts(srcDir), 'config', 'settings.json'), false);
+
 if ~isfile(openalexCsv)
     error("download_openaccess_pdfs:InputNotFound", "OpenAlex CSV not found: %s", openalexCsv);
 end
@@ -62,10 +68,7 @@ for i = 1:n
         end
     end
 
-    workUrl = "https://api.openalex.org/works/" + wid;
-    if opts.mailto ~= ""
-        workUrl = workUrl + "?mailto=" + string(urlencode(char(opts.mailto)));
-    end
+    workUrl = local_work_url(wid, opts.mailto, apiKey);
 
     pdfUrl = "";
     msg = "";
@@ -97,7 +100,8 @@ for i = 1:n
         else
             status = "error";
         end
-        msg = string(ex.message);
+        % The message can quote the request URL, which holds the API key.
+        msg = mask_api_key(string(ex.message));
     end
 
     rows(i,:) = {oid, wid, pdfUrl, status, localPath, msg, string(datetime('now','Format','yyyy-MM-dd''T''HH:mm:ss'))};
@@ -134,6 +138,21 @@ report.failed_auto_http_count = int32(nnz(reportTbl.status == "failed_auto_http"
 log_info("pdf download done: checked=%d downloaded=%d manual=%d error=%d 0kb=%d corrupt=%d http=%d", ...
     report.checked_rows, report.downloaded_count, report.manual_required_count, report.error_count, ...
     report.failed_auto_0kb_count, report.failed_auto_corrupt_count, report.failed_auto_http_count);
+end
+
+function url = local_work_url(wid, mailto, apiKey)
+% OpenAlex lookup URL. Never use it for the PDF download: that goes to another host.
+params = strings(0, 1);
+if mailto ~= ""
+    params(end+1) = "mailto=" + string(urlencode(char(mailto)));
+end
+if apiKey ~= ""
+    params(end+1) = "api_key=" + string(urlencode(char(apiKey)));
+end
+url = "https://api.openalex.org/works/" + wid;
+if ~isempty(params)
+    url = url + "?" + strjoin(params, "&");
+end
 end
 
 function url = local_resume_pdf_url(tbl, idx)

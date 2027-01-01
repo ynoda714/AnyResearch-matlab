@@ -39,7 +39,7 @@ for i = 1:height(fresh)
         row = fresh(i, :);
         row.include = local_preserve_include(existing.include(idxExisting), fresh.include(i));
         row.role = existing.role(idxExisting);
-        row.note = existing.note(idxExisting);
+        row.note = local_append_note(existing.note(idxExisting), fresh.note(i));
         freshRows = [freshRows; row]; %#ok<AGROW>
         keepFresh(i) = false;
         continue;

@@ -3,6 +3,8 @@ arguments
     runRootDir (1,1) string = "result/runs"
 end
 
+runRootDir = resolve_project_path(runRootDir);
+
 if ~isfolder(runRootDir)
     error("load_latest_run:RunRootNotFound", "Run root directory not found: %s", runRootDir);
 end

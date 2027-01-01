@@ -1,15 +1,93 @@
 # Changelog
 
-&nbsp; [日本語](docs/jp/CHANGELOG.md)
+&nbsp; [日本語](docs/ja/CHANGELOG.ja.md)
 
 All notable changes to this project are documented in this file.
 
-This changelog is the high-level release-oriented record.  
-Detailed implementation notes, bug histories, and phase-by-phase development logs remain in the private development repository.
+This changelog is the high-level release-oriented record.
 
 The format is loosely based on Keep a Changelog.
 
-## [Unreleased]
+## [2.0.0] - 2027-01-01
+
+### Added
+- **Load past conditions...** in the app and `load_run_conditions` in code fill in the
+  conditions of an earlier search or batch run. Runs made before this release have no
+  recorded conditions.
+- **Export code** in the app and `export_run_code` in code write a script that repeats a
+  recorded run or batch.
+- `run_meta.json` records search conditions, effective settings, and available counts,
+  including for failed runs. Batch runs record conditions and results in `batch_meta.json`
+  and copy the institution list to `institutions_used.csv`.
+- Funding information: `funders` and `awards` in the JSONL, CSV and Detail sheet
+  (empty for arXiv rows).
+- When an institution name matches nothing, or several institutions, the app lists the
+  candidates to select from.
+- With an institution condition, the Summary sheet lists the first-author affiliations of
+  the results and whether each matched.
+- Batch tab: country, language, Open Access and sort order for the run; **Run with this
+  list** to skip candidate generation; the run step shows the institutions and list used.
+- Search tab: **Also search arXiv (preprints)**, off by default.
+- `run_batch_from_institutions_list` accepts `requireAbstract` and `maxRecords`, and returns
+  `institution_id_check`, `institution_id_mismatches` and `accounts_without_targets`.
+- The app shows whether an API key is set, and says at startup when it is missing.
+
+### Changed
+These change **which works or institutions you get** compared with 1.15.0:
+- Institution names must match as a whole (case, punctuation, a leading "The" and `&` / `and`
+  are ignored). Partial matches, university hospitals, former names and abbreviations are no
+  longer added automatically; a search whose name matches nothing now stops with a list of
+  candidates.
+- An institution ID is no longer widened by a name given with it.
+- When several institutions share a name, an ID or a single country filter is required.
+- arXiv results are not added when an institution, country, document type or citation
+  condition, or a seed work, is set.
+- `main_run_pipeline.m` now has `useArxiv = false`.
+- Seed (citation traversal) searches now apply the first-author institution condition.
+- Candidate lists pre-select (`include=1`) whole-name matches only. Regenerating with
+  `mergeWith` sets `include=0` on listed IDs that belong to another institution, and a batch
+  run warns about them.
+- **Include all** selects only rows whose name matches the account.
+
+Other behavior changes:
+- `search_results.csv` no longer has `author`, `institution`, `first_author_institution` or
+  `last_author_institution`. Use `first_author_name`, `first_author_institutions` (for both
+  `institution` and `first_author_institution`) and `last_author_institutions`. JSONL is
+  unchanged in this respect.
+- `run_pipeline`, the app, and batch runs now use their search arguments instead of
+  `ANYRESEARCH_OPENALEX_*` search-setting environment variables (such as `FILTER`, `SORT`,
+  and `MAX_PAGES`). The API key still prefers the environment over `config/settings.json`;
+  `mailto` uses the argument if supplied, otherwise the environment. Direct calls to
+  `fetch_and_normalize_works` with a settings file retain environment overrides.
+- Relative paths are now resolved against the project root, not the current folder, so output
+  may land in a different place than before when you run from another folder.
+- `run_meta.json` records paths relative to the project root.
+- Runs started in the same second now receive separate, numbered output folders.
+- Python package versions in `src/python/requirements.txt` are pinned.
+- The graphical interface moved to `mlapp/AnyResearchApp.mlapp`.
+- `config/settings.example.json` lists only the API key; its other entries were not used.
+
+### Fixed
+- Output files are easier to read: CSV and Detail put short identifying columns first and long
+  text last, Excel column widths are capped, and Overview shows the first author and
+  affiliation.
+- arXiv queries now follow the Query syntax (parentheses, `AND` / `OR`), and the date range
+  applies to every branch of an OR.
+- A failed arXiv fetch is reported, and arXiv rows are counted apart from the fetch limit.
+- An institution ID no longer matches a longer ID that starts with it.
+- The count shown before a search now reflects the first-author institution name.
+- Search terms containing `&`, `#`, `%` or `+` no longer break the request.
+- Institution lists with many spaces in names are read correctly.
+- Giving only a CSV no longer fails when appending to the candidate ledger or rebuilding Excel.
+- The Excel Config sheet fills `total_hits` and records a relative run folder.
+- Institution-name and PDF lookups now send the API key.
+- `mailto` is no longer written to run-folder records.
+- The app fits a narrow window, shows save failures in Batch Steps 2 and 3, names accounts
+  that a batch would leave out, and shows the output folder path where folders cannot be
+  opened (MATLAB Online).
+- The app and log say when MATLAB is not using the repository `venv/`.
+- The tooltips of **First-author institution** and **Institution ID** describe how the two
+  fields are matched now.
 
 ## [1.15.0] - 2026-10-05
 
@@ -303,11 +381,9 @@ Migration: not required
 ## [1.9.0] - 2026-07-21
 
 ### Added
-- Public-surface gate coverage for MATLAB dependency closure and published-doc
-  link health, including required EN↔JP mirror header links.
 - `data/sample/institutions_sample.csv` — a copy-ready Layer 1 batch input with
   fictional placeholder institutions. It is the single intentional CSV exception
-  to the "CSV is not tracked" policy (see `.gitignore` and AGENTS.md).
+  to the "CSV is not tracked" policy (see `.gitignore`).
 
 ### Changed
 - Institution examples in public docs now use fictional placeholder names
@@ -340,7 +416,7 @@ Migration: not required
     underscore-mangled abstracts and should be regenerated.
 
 ### Added
-- Phase Q topic-map pipeline entry point:
+- Topic-map pipeline entry point:
   - `examples/topic_map_pipeline.m`
 - Cluster-summary and plotting helpers:
   - `examples/+topicmap/summarize_clusters.m`
@@ -350,7 +426,7 @@ Migration: not required
   - `topic_map_run_meta.json`
 
 ### Changed
-- Replaced the chapter-based topic-map examples with a single Phase Q pipeline:
+- Replaced the chapter-based topic-map examples with a single pipeline:
   - `search_results.jsonl`
   - `BERT-Base 768-D embeddings`
   - `UMAP -> 5D`
@@ -359,7 +435,7 @@ Migration: not required
   - `PNG map + cluster summary CSV`
 - `examples/+topicmap/embed_documents.m` now uses `bert(Model="base")` instead of `documentEmbedding`
 - `examples/+topicmap/reduce_layout.m` now supports explicit target dimensions for both 5-D and 2-D outputs
-- `docs/examples.md` and `examples/README.md` now document the single-pipeline Phase Q flow instead of the deleted chapter layout
+- `docs/examples.md` and `examples/README.md` now document the single-pipeline flow instead of the deleted chapter layout
 - Topic-map smoke tests now validate the pipeline surface and synthetic cluster outputs instead of chapter scripts
 
 ### Removed
@@ -391,13 +467,11 @@ Migration: not required
 - `docs/examples.md` and `docs/jp/examples.md` for example usage boundary, toolbox requirements, and sample JSONL generation
 
 ### Changed
-- Public-surface manifest now includes the standalone topic-map examples and their smoke tests
 - `THIRD_PARTY_NOTICES.md` now documents example-only dependencies such as UMAP and HDBSCAN add-ons
 - README and quickstart docs now link to the examples guide while keeping examples clearly outside the core product pipeline
 
 ### Fixed
 - Public link containment for the new Japanese examples page
-- Public sync dry-run verification for the examples surface
 
 ## [1.5.0] - 2026-07-18
 
@@ -428,7 +502,7 @@ Migration: not required
 
 ### Removed
 - Legacy pipeline code, helper scripts, and ad-hoc development files that were
-  never part of the intended public surface
+  not part of the product
 
 ### Docs
 - Standardized changelog tracking in `CHANGELOG.md`

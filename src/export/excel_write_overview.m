@@ -12,9 +12,10 @@
 %     .data       (cell nRows×N) — Data (char / double, NaN→'')
 %     .hyperlinks (struct array) — {row, col, url, display} (DOI links)
 %
-%   Column definition (11 columns):
-%     title / DOI / publication_year / cited_by_count / fwci /
-%     citation_percentile / repro_signal_score / is_oa / source_name / type / abstract
+%   Column definition (13 columns):
+%     title / DOI / publication_year / first_author_name / first_author_institution /
+%     cited_by_count / fwci / citation_percentile / repro_signal_score / is_oa /
+%     source_name / type / abstract
 %
 %   Notes:
 %     - is_oa / source_name / type may not be present in the current pipeline output;
@@ -30,7 +31,7 @@ ABSTRACT_MAX = 500;
 n = height(T);
 keywords = local_extract_keywords(cfg);
 
-headers = {'title', 'DOI', 'publication_year', 'cited_by_count', 'fwci', 'citation_percentile', 'repro_signal_score', 'is_oa', 'source_name', 'type', 'abstract'};
+headers = {'title', 'DOI', 'publication_year', 'first_author_name', 'first_author_institution', 'cited_by_count', 'fwci', 'citation_percentile', 'repro_signal_score', 'is_oa', 'source_name', 'type', 'abstract'};
 nCols   = numel(headers);
 data    = cell(n, nCols);
 hyperlinks = struct('row', {}, 'col', {}, 'url', {}, 'display', {});
@@ -53,38 +54,46 @@ for r = 1:n
     % 3: Publication year
     data{r,3} = local_num(T, 'publication_year', r);
 
-    % 4: Citation count
-    data{r,4} = local_num(T, 'cited_by_count', r);
+    % 4-5: First author and affiliation
+    data{r,4} = local_str(T, 'first_author_name', r);
+    inst = local_str(T, 'first_author_institution', r);
+    if isempty(inst)
+        inst = local_str(T, 'first_author_institutions', r);
+    end
+    data{r,5} = inst;
 
-    % 5: FWCI
-    data{r,5} = local_num(T, 'fwci', r);
+    % 6: Citation count
+    data{r,6} = local_num(T, 'cited_by_count', r);
 
-    % 6: Citation percentile
-    data{r,6} = local_num(T, 'citation_percentile', r);
+    % 7: FWCI
+    data{r,7} = local_num(T, 'fwci', r);
 
-    % 7: Repro signal score
-    data{r,7} = local_num(T, 'repro_signal_score', r);
+    % 8: Citation percentile
+    data{r,8} = local_num(T, 'citation_percentile', r);
 
-    % 8: OA flag
-    data{r,8} = local_is_oa(T, r);
+    % 9: Repro signal score
+    data{r,9} = local_num(T, 'repro_signal_score', r);
 
-    % 9: Journal name (use source_dataset if source_name is absent)
+    % 10: OA flag
+    data{r,10} = local_is_oa(T, r);
+
+    % 11: Journal name (use source_dataset if source_name is absent)
     srcName = local_str(T, 'source_name', r);
     if isempty(srcName)
         srcName = local_str(T, 'source_dataset', r);
     end
-    data{r,9} = srcName;
+    data{r,11} = srcName;
 
-    % 10: Type
-    data{r,10} = local_str(T, 'type', r);
+    % 12: Type
+    data{r,12} = local_str(T, 'type', r);
 
-    % 11: Abstract (first ABSTRACT_MAX chars, with keyword highlighting)
+    % 13: Abstract (first ABSTRACT_MAX chars, with keyword highlighting)
     absTxt = local_str(T, 'abstract', r);
     if length(absTxt) > ABSTRACT_MAX
         absTxt = [absTxt(1:ABSTRACT_MAX), '...'];
     end
     absTxt = local_highlight_keywords(absTxt, keywords);
-    data{r,11} = absTxt;
+    data{r,13} = absTxt;
 end
 
 spec = struct();

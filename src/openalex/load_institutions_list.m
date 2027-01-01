@@ -21,6 +21,9 @@ arguments
     csvPath (1,1) string
 end
 
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+csvPath = resolve_project_path(csvPath);
+
 if ~isfile(csvPath)
     error("load_institutions_list:InputNotFound", ...
         "institutions CSV not found: %s", csvPath);

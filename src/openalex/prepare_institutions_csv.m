@@ -16,10 +16,15 @@ function [outPath, outTable] = prepare_institutions_csv(nameList, options)
 %
 %   [Name=Value options]
 %     outputPath     : Output CSV path (default: "data/list/institutions_candidate.csv")
-%     maxCandidates  : Maximum candidates per institution, 1-10 (default: 3)
+%     maxCandidates  : Maximum candidates per institution, 1-10 (default: 3).
+%                      Child organizations and other-name matches are listed
+%                      beyond this limit, with include = 0.
 %     countryFilter  : Filter candidates by country code, e.g. "JP" (default: "")
 %     timeoutSec     : HTTP timeout in seconds (default: 15)
-%     mergeWith      : Existing reviewed CSV path to merge with (default: "")
+%     mergeWith      : Existing reviewed CSV path to merge with (default: "").
+%                      Its IDs are looked up; a row whose ID belongs to another
+%                      institution is set to include = 0 with the reason in note.
+%                      Switching it back to 1 is kept on later runs.
 %
 %   [Return values]
 %     outPath        : Absolute path of the output CSV file (string)
@@ -75,7 +80,7 @@ nNames = numel(names);
 apiKey = load_openalex_api_key(fullfile(projectRoot, 'config', 'settings.json'), true);
 
 maxCand = min(max(round(options.maxCandidates), 1), 10);
-perPage = min(maxCand * 3, 25);
+perPage = 25;   % child organizations and former names rank low in the search
 wopts = weboptions('Timeout', options.timeoutSec, 'ContentType', 'json');
 
 rowAccount = strings(0, 1);
@@ -100,7 +105,7 @@ for k = 1:nNames
     urlStr = "https://api.openalex.org/institutions" + ...
         "?search=" + string(urlencode(char(nm))) + ...
         "&per-page=" + string(perPage) + ...
-        "&select=id,display_name,country_code,works_count";
+        "&select=id,display_name,country_code,works_count,type,lineage,associated_institutions,display_name_alternatives";
     if strlength(apiKey) > 0
         urlStr = urlStr + "&api_key=" + apiKey;
     end
@@ -123,42 +128,53 @@ for k = 1:nNames
     end
 
     cf = strtrim(upper(options.countryFilter));
+    records = parse_institution_records(resp.results);
+    [relation, parentNames] = institution_relation(records, nm);
+    isExact = relation == "exact";
+    inCountry = arrayfun(@(r) strlength(cf) == 0 || strlength(r.country_code) == 0 ...
+        || strcmpi(r.country_code, cf), records);
+    % A name that several institutions share cannot say which one is meant.
+    isAmbiguous = nnz(isExact & inCountry) > 1;
+    if isAmbiguous
+        log_warn('Several institutions are named "%s": set include=1 on the rows you want.', nm);
+    end
+    % Exact name matches come first so that maxCandidates never cuts them off.
+    % Other-name matches and child organizations are listed beyond that limit.
+    [~, rank] = ismember(relation, ["exact", "alternative", "child", "other"]);
+    [~, order] = sort(rank);
     added = 0;
-    for i = 1:numel(resp.results)
-        if added >= maxCand
-            break;
+    counted = 0;
+    for i = order(:)'
+        item = records(i);
+        isRelated = relation(i) == "alternative" || relation(i) == "child";
+        if ~isRelated && counted >= maxCand
+            continue;
         end
-        item = resp.results(i);
-
-        dispName = "";
-        if isfield(item, 'display_name') && ~isempty(item.display_name)
-            dispName = strtrim(string(item.display_name));
-        end
-        oapId = "";
-        if isfield(item, 'id') && ~isempty(item.id)
-            parts = strsplit(strtrim(string(item.id)), '/');
-            oapId = parts(end);
-        end
-        cc = "";
-        if isfield(item, 'country_code') && ~isempty(item.country_code)
-            cc = strtrim(string(item.country_code));
-        end
-        wc = 0;
-        if isfield(item, 'works_count') && ~isempty(item.works_count)
-            wc = double(item.works_count);
-        end
-
-        if strlength(cf) > 0 && strlength(cc) > 0 && ~strcmpi(cc, cf)
+        if strlength(cf) > 0 && strlength(item.country_code) > 0 && ~strcmpi(item.country_code, cf)
             continue;
         end
 
         added = added + 1;
-        includeValue = double(added == 1);
-        roleValue = local_propose_role(dispName);
+        counted = counted + double(~isRelated);
+        noteValue = "";
+        if isAmbiguous && isExact(i)
+            noteValue = "several institutions have this name";
+        elseif relation(i) == "alternative"
+            noteValue = "matches another name of this institution";
+        elseif relation(i) == "child"
+            noteValue = "child organization of " + parentNames(i);
+        end
+        % Only an exact name match is pre-selected; anything else needs the reviewer.
+        includeValue = double(isExact(i) && ~isAmbiguous);
+        roleValue = local_propose_role(item.display_name);
         [rowAccount, rowId, rowDispName, rowCountry, rowWorks, rowInclude, rowRole, rowNote, rowStatus] = ...
             local_append_row(rowAccount, rowId, rowDispName, rowCountry, rowWorks, ...
-            rowInclude, rowRole, rowNote, rowStatus, nm, oapId, dispName, cc, wc, ...
-            includeValue, roleValue, "", "found");
+            rowInclude, rowRole, rowNote, rowStatus, nm, item.id, item.display_name, item.country_code, ...
+            item.works_count, includeValue, roleValue, noteValue, "found");
+    end
+
+    if added > 0 && ~any(isExact)
+        log_warn('No institution is named exactly "%s": set include=1 on the rows you want.', nm);
     end
 
     if added == 0
@@ -189,6 +205,7 @@ if strlength(mergePath) > 0
         try
             existingTable = read_institutions_review_csv(mergePath);
             outTable = merge_institutions_review_table(freshTable, existingTable, string(datetime('today', 'Format', 'yyyy-MM-dd')));
+            outTable = local_check_listed_ids(outTable, existingTable, apiKey, options.timeoutSec);
         catch mergeErr
             warning('prepare_institutions_csv:MergeSkipped', ...
                 ['Ignoring mergeWith CSV (%s): %s\n', ...
@@ -234,6 +251,50 @@ fprintf('  6. Run main_run_batch.m with the reviewed institutions.csv\n\n');
 
 if nargout == 0
     clear outPath outTable;
+end
+end
+
+function T = local_check_listed_ids(T, existingTable, apiKey, timeoutSec)
+% The IDs carried over from the existing list were never compared with their names.
+key = @(t) lower(strtrim(string(t.account))) + "|" + upper(strtrim(string(t.openalex_institution_id)));
+rows = find(ismember(key(T), key(existingTable)) & T.openalex_institution_id ~= "");
+if isempty(rows)
+    return;
+end
+try
+    report = check_institution_ids(T.account(rows), T.openalex_institution_id(rows), apiKey, timeoutSec);
+catch ex
+    log_warn('Could not check the listed institution IDs (list kept as is): %s', mask_api_key(string(ex.message)));
+    return;
+end
+
+excluded = strings(0, 1);
+for k = 1:numel(rows)
+    r = rows(k);
+    if T.display_name(r) == "", T.display_name(r) = report.display_name(k); end
+    if T.country_code(r) == "", T.country_code(r) = report.country_code(k); end
+    if report.status(k) == "unknown"
+        log_warn('%s: OpenAlex returned nothing for %s', report.account(k), report.id(k));
+    end
+    % A mismatch note with include=1 means the reviewer switched the row back on.
+    if report.status(k) ~= "mismatch" || T.include(r) ~= 1 || contains(T.note(r), "name mismatch:")
+        continue;
+    end
+    note = "name mismatch: this ID is " + report.display_name(k);
+    if T.note(r) == ""
+        T.note(r) = note;
+    else
+        T.note(r) = T.note(r) + " | " + note;
+    end
+    T.include(r) = 0;
+    excluded(end+1, 1) = sprintf('%s: %s is %s', report.account(k), report.id(k), report.display_name(k)); %#ok<AGROW>
+end
+
+if ~isempty(excluded)
+    log_warn('%d listed row(s) belong to another institution and were set to include=0:', numel(excluded));
+    for k = 1:numel(excluded)
+        log_warn('  %s', excluded(k));
+    end
 end
 end
 

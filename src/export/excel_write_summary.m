@@ -350,6 +350,21 @@ sec4SubHdrRow = sec4LabelRow + 1;
 sectionRows = [sec2LabelRow, sec2SubHdrRow, sec3LabelRow, sec3SubHdrRow, ...
                sec4LabelRow, sec4SubHdrRow];
 
+if isfield(cfg, 'first_author_affiliations')
+    A = cfg.first_author_affiliations;
+    labelRow = size(data, 1) + 3;
+    label = [{'First-Author Affiliations'}, repmat({''}, 1, nCols-1)];
+    subheader = [{'institution', 'paper_count', 'matched'}, repmat({''}, 1, nCols-3)];
+    rows = repmat({''}, height(A), nCols);
+    for i = 1:height(A)
+        rows{i,1} = char(A.institution(i));
+        rows{i,2} = A.paper_count(i);
+        if A.matched(i), rows{i,3} = 'yes'; else, rows{i,3} = 'no'; end
+    end
+    data = [data; emptyRow; label; subheader; rows];
+    sectionRows = [sectionRows, labelRow, labelRow + 1];
+end
+
 spec = struct();
 spec.sheetName   = 'Summary';
 spec.headers     = headers;
@@ -389,7 +404,7 @@ end
 function v = local_get_str(T, col, rowIdx, hasCol)
 if ~hasCol;  v = '';  return;  end
 raw = T.(col)(rowIdx);
-if (isstring(raw) || iscell(raw)) && all(ismissing(raw))
+if (isstring(raw) || iscell(raw) || isnumeric(raw)) && all(ismissing(raw))
     v = '';
 else
     v = char(string(raw));

@@ -3,7 +3,7 @@
 %
 %   Test coverage:
 %   1. write_run_meta can write JSON correctly
-%   2. schema_version is "2.1"
+%   2. schema_version is "2.2"
 %   3. created_at is automatically populated
 %   4. pipeline / batch modes both have equivalent fields
 %   5. JSON can be written even when status = "failed"
@@ -36,7 +36,7 @@ assert(isfile(metaPath), 'run_meta.json が生成されていない');
 raw = fileread(metaPath);
 decoded = jsondecode(raw);
 assert(isfield(decoded, 'schema_version'), 'schema_version フィールドが存在しない');
-assert(strcmp(decoded.schema_version, '2.1'), 'schema_version が 2.1 ではない');
+assert(strcmp(decoded.schema_version, '2.2'), 'schema_version が 2.2 ではない');
 assert(isfield(decoded, 'created_at'), 'created_at が自動付与されていない');
 assert(strlength(string(decoded.created_at)) > 0, 'created_at が空');
 assert(strcmp(decoded.run_id, '20260319_120000'), 'run_id が正しくない');

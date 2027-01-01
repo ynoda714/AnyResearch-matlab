@@ -1,103 +1,115 @@
-﻿function [primaryId, allIds] = resolve_institution_ids(instName, currentId, aliases, timeoutSec)
+﻿function [primaryId, allIds, candidates, ambiguousNames] = resolve_institution_ids(instName, currentId, aliases, timeoutSec, countryCode)
 %RESOLVE_INSTITUTION_IDS  Resolves OpenAlex institution IDs from an institution name.
 %
-%   Searches the OpenAlex institutions API and returns a list of institution IDs
-%   matching instName / aliases. Falls back to currentId if the API call fails.
+%   When currentId is given, it is used as is and no name lookup is made: an
+%   explicit ID is never widened by a name or an alias.
+%
+%   Otherwise instName and every alias are searched in the OpenAlex institutions
+%   API, and only institutions whose display name is one of them (see
+%   NORMALIZE_INSTITUTION_NAME) are selected. Child organizations (hospitals,
+%   institutes), other-name matches and similarly named universities are
+%   reported in CANDIDATES but not selected.
+%
+%   A name that several institutions have selects none of them and is returned in
+%   AMBIGUOUSNAMES, unless COUNTRYCODE (a single two-letter code) leaves one.
 %
 %   Usage:
-%     [primaryId, allIds] = resolve_institution_ids("Nagoya City University", "", [], 30)
+%     [primaryId, allIds, candidates] = resolve_institution_ids("Nagoya City University", "", [], 30)
+%
+%   CANDIDATES is a table with columns id, display_name, country_code, selected,
+%   relation (see INSTITUTION_RELATION).
 
-% mask_api_key lives in src/util; make sure it is callable when only src/openalex is on the path.
-addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util'));
+% mask_api_key lives in src/util and the key is read through src/config; make sure both are
+% callable when only src/openalex is on the path.
+srcDir = fileparts(fileparts(mfilename('fullpath')));
+addpath(fullfile(srcDir, 'util'), fullfile(srcDir, 'config'));
 
-primaryId = strtrim(string(currentId));
-allIds    = normalize_openalex_ids(primaryId);
-if strlength(strtrim(instName)) == 0
+candidates = table(strings(0,1), strings(0,1), strings(0,1), false(0,1), strings(0,1), ...
+    'VariableNames', {'id', 'display_name', 'country_code', 'selected', 'relation'});
+if nargin < 5
+    countryCode = "";
+end
+ambiguousNames = strings(0, 1);
+primaryId = "";
+allIds = normalize_openalex_ids(currentId);
+if ~isempty(allIds)
+    primaryId = allIds(1);
+    return;
+end
+if strlength(strtrim(string(instName))) == 0
     return;
 end
 
-queryName = strtrim(string(instName));
-url = "https://api.openalex.org/institutions?search=" + ...
-    string(urlencode(char(queryName))) + "&per-page=25&select=id,display_name";
+names = [strtrim(string(instName)); strtrim(string(aliases(:)))];
+names = names(names ~= "");
 
-log_info("resolving institution ids: name=%s", queryName);
+apiKey = load_openalex_api_key(fullfile(fileparts(srcDir), 'config', 'settings.json'), false);
+keyParam = "";
+if apiKey ~= ""
+    keyParam = "&api_key=" + string(urlencode(char(apiKey)));
+end
+
 started = tic;
-try
-    resp = webread(char(url), weboptions('Timeout', timeoutSec));
-catch ex
-    log_warn("institution id resolve failed (fallback to current setting): %s", mask_api_key(string(ex.message)));
-    return;
-end
-
-if ~isfield(resp, 'results') || isempty(resp.results)
-    log_warn("institution id resolve: no results for name=%s", queryName);
-    return;
-end
-
-targets  = [lower(queryName); lower(strtrim(string(aliases(:))))];
-targets  = targets(targets ~= "");
-ids      = strings(0,1);
-exactIds = strings(0,1);
-for i = 1:numel(resp.results)
-    item = resp.results(i);
-    if ~isfield(item, 'id') || isempty(item.id)
+records = parse_institution_records([]);
+for n = 1:numel(names)
+    url = "https://api.openalex.org/institutions?search=" + ...
+        string(urlencode(char(names(n)))) + ...
+        "&per-page=25&select=id,display_name,country_code,type,lineage,associated_institutions,display_name_alternatives" + keyParam;
+    log_info("resolving institution ids: name=%s", names(n));
+    try
+        resp = webread(char(url), weboptions('Timeout', timeoutSec));
+    catch ex
+        log_warn("institution id lookup failed: %s", mask_api_key(string(ex.message)));
         continue;
     end
-    candId = normalize_openalex_ids(string(item.id));
-    if isempty(candId)
-        continue;
-    end
-    candName = "";
-    if isfield(item, 'display_name') && ~isempty(item.display_name)
-        candName = lower(strtrim(string(item.display_name)));
-    end
-
-    match = false;
-    if isempty(targets)
-        match = true;
-    else
-        for t = 1:numel(targets)
-            if candName == targets(t) || contains(candName, targets(t)) || contains(targets(t), candName)
-                match = true;
-                if candName == targets(t)
-                    exactIds(end+1,1) = candId(1); %#ok<AGROW>
-                end
-                break;
+    if isfield(resp, 'results')
+        found = parse_institution_records(resp.results);
+        for i = 1:numel(found)
+            if ~any(arrayfun(@(r) r.id == found(i).id, records))
+                records(end+1, 1) = found(i); %#ok<AGROW>
             end
         end
     end
+end
 
-    if match
-        ids(end+1,1) = candId(1); %#ok<AGROW>
+relation = institution_relation(records, names);
+for i = 1:numel(records)
+    candidates(end+1, :) = {records(i).id, records(i).display_name, records(i).country_code, ...
+        relation(i) == "exact", relation(i)}; %#ok<AGROW>
+end
+
+countryCode = upper(strtrim(string(countryCode)));
+singleCountry = ~isempty(regexp(countryCode, '^[A-Z]{2}$', 'once'));
+displayKeys = normalize_institution_name(candidates.display_name);
+for n = 1:numel(names)
+    same = find(candidates.relation == "exact" & displayKeys == normalize_institution_name(names(n)));
+    if numel(same) < 2
+        continue;
+    end
+    inCountry = same(singleCountry & upper(candidates.country_code(same)) == countryCode);
+    if isscalar(inCountry)
+        candidates.selected(setdiff(same, inCountry)) = false;
+    else
+        ambiguousNames(end+1, 1) = names(n); %#ok<AGROW>
     end
 end
-
-ids      = unique(ids, 'stable');
-exactIds = unique(exactIds, 'stable');
-if ~isempty(exactIds)
-    ids = unique([exactIds; ids], 'stable');
-end
-if isempty(ids)
-    log_warn("institution id resolve: no matched candidates for name=%s", queryName);
+if ~isempty(ambiguousNames)
+    candidates.selected(:) = false;
+    log_warn("institution id resolve: several institutions are named ""%s""", strjoin(ambiguousNames, """, """));
+    allIds = strings(0, 1);
     return;
 end
 
-allIds = ids;
-if primaryId == ""
-    primaryId = ids(1);
-else
-    normalizedPrimary = normalize_openalex_ids(primaryId);
-    if ~isempty(normalizedPrimary)
-        primaryId = normalizedPrimary(1);
-    else
-        primaryId = ids(1);
-    end
+allIds = candidates.id(candidates.selected);
+if isempty(allIds)
+    log_warn("institution id resolve: no institution is named ""%s""", strtrim(string(instName)));
+    return;
 end
-if all(primaryId ~= ids)
-    allIds = [primaryId; ids];
+primaryId = allIds(1);
+for i = find(candidates.relation == "child" | candidates.relation == "alternative")'
+    log_info("related institution not selected: %s %s (%s)", ...
+        candidates.id(i), candidates.display_name(i), candidates.relation(i));
 end
-
-elapsed = toc(started);
-log_info("institution id resolve done: candidates=%d primary=%s all=%s elapsed=%s", ...
-    numel(allIds), primaryId, strjoin(allIds, " | "), format_duration(elapsed));
+log_info("institution id resolve done: selected=%s (%d of %d candidates) elapsed=%s", ...
+    strjoin(allIds, " | "), numel(allIds), height(candidates), format_duration(toc(started)));
 end

@@ -4,8 +4,10 @@ arguments
     opts.outputRawCsv (1,1) string = ""
     opts.outputNormalizedWorksCsv (1,1) string = ""
     opts.dryRun (1,1) logical = false
+    opts.applyEnvOverrides (1,1) logical = true
     opts.saveRawResponses (1,1) logical = true
     opts.rawResponseDir (1,1) string = ""
+    opts.mailto (1,1) string = ""   % not stored in run-log settings files
 end
 
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'config'));
@@ -13,7 +15,10 @@ addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'openalex'));
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'adapters'));
 addpath(fullfile(fileparts(mfilename('fullpath')), '..', 'util'));
 
-cfg = load_runtime_config(settingsJsonPath);
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+settingsJsonPath = resolve_project_path(settingsJsonPath);
+opts.rawResponseDir = resolve_project_path(opts.rawResponseDir);
+cfg = load_runtime_config(settingsJsonPath, applyEnvOverrides=opts.applyEnvOverrides);
 
 firstAuthorInstitution = local_get_openalex_str(cfg, "first_author_institution", "");
 firstAuthorInstitutionId = local_get_openalex_str(cfg, "first_author_institution_id", "");
@@ -33,6 +38,11 @@ if apiKey == ""
     apiKey = load_openalex_api_key(fullfile(projectRoot, 'config', 'settings.json'), false);
 end
 
+mailto = opts.mailto;
+if mailto == ""
+    mailto = local_get_openalex_str(cfg, "mailto", "");
+end
+
 if opts.dryRun
     [~, dryMeta] = fetch_openalex_works( ...
         searchQuery=string(cfg.openalex.search_query), ...
@@ -40,7 +50,7 @@ if opts.dryRun
         filter=string(cfg.openalex.filter), ...
         perPage=1, ...
         maxPages=1, ...
-        mailto=string(cfg.openalex.mailto), ...
+        mailto=mailto, ...
         apiKey=apiKey, ...
         sort=sortVal, ...
         dryRun=true, ...
@@ -64,7 +74,7 @@ if firstAuthorFilterMode == "two_stage" && firstAuthorInstitution ~= ""
         filter=string(cfg.openalex.filter), ...
         perPage=double(cfg.openalex.per_page), ...
         maxPages=double(candidateMaxPages), ...
-        mailto=string(cfg.openalex.mailto), ...
+        mailto=mailto, ...
         apiKey=apiKey, ...
         sort=sortVal, ...
         firstAuthorInstitution="", ...
@@ -88,7 +98,7 @@ else
         filter=string(cfg.openalex.filter), ...
         perPage=double(cfg.openalex.per_page), ...
         maxPages=double(normalMaxPages), ...
-        mailto=string(cfg.openalex.mailto), ...
+        mailto=mailto, ...
         apiKey=apiKey, ...
         sort=sortVal, ...
         firstAuthorInstitution=firstAuthorInstitution, ...
@@ -111,8 +121,8 @@ if height(openalexTbl) == 0
         miss = int32(meta.dropped_first_author_institution_mismatch_rows);
     end
     error("fetch_and_normalize_works:NoRows", ...
-        "No valid rows retrieved from OpenAlex API. mode=%s candidate_rows=%d first_author_mismatch=%d", ...
-        string(mode), cand, miss);
+        "No valid rows retrieved from OpenAlex API. mode=%s candidate_rows=%d first_author_mismatch=%d api_total=%d", ...
+        string(mode), cand, miss, double(meta.total_count));
 end
 
 if height(openalexTbl) > maxRecords
@@ -129,7 +139,8 @@ missingAbstractCount = nnz(strlength(strtrim(absVals)) == 0);
 openalexTbl = openalexTbl(validMask, :);
 
 if height(openalexTbl) == 0
-    error("fetch_and_normalize_works:NoValidRows", "No rows with valid title. Original count=%d", double(meta.rows));
+    error("fetch_and_normalize_works:NoValidRows", "No rows with valid title. Original count=%d api_total=%d", ...
+        double(meta.rows), double(meta.total_count));
 end
 
 maxRows = local_get_openalex_num(cfg, "max_rows_for_validation", 0);
@@ -159,6 +170,9 @@ if opts.outputNormalizedWorksCsv ~= ""
 else
     outPath = string(local_get_output_path(cfg));
 end
+
+rawPath = resolve_project_path(rawPath);
+outPath = resolve_project_path(outPath);
 
 rawDir = fileparts(rawPath);
 if strlength(rawDir) > 0 && ~isfolder(rawDir)
@@ -202,6 +216,10 @@ if isfield(meta, 'dropped_first_author_institution_mismatch_rows')
 else
     result.dropped_first_author_institution_mismatch_rows = int32(0);
 end
+result.api_total_count = int32(-1);
+if isfield(meta, 'total_count')
+    result.api_total_count = int32(meta.total_count);
+end
 if isfield(meta, 'candidate_rows_before_first_author_filter')
     result.candidate_rows_before_first_author_filter = int32(meta.candidate_rows_before_first_author_filter);
 else
@@ -238,30 +256,11 @@ p = "scoring" + "_input.csv";
 end
 
 function [T, dropped] = local_filter_first_author_institution(T, keywords, targetIds)
-targets = lower(strtrim(string(keywords)));
-targets = targets(targets ~= "");
-targetIds = local_normalize_ids(targetIds);
-if (isempty(targets) && isempty(targetIds)) || height(T) == 0
+if height(T) == 0
     dropped = 0;
     return;
 end
-
-mask = false(height(T), 1);
-if ~isempty(targetIds) && ismember("first_author_institution_ids", string(T.Properties.VariableNames))
-    idVals = local_normalize_ids(T.first_author_institution_ids);
-    for i = 1:numel(targetIds)
-        mask = mask | contains(idVals, targetIds(i));
-    end
-elseif ~isempty(targets) && ismember("first_author_institutions", string(T.Properties.VariableNames))
-    instVals = lower(string(T.first_author_institutions));
-    instVals(ismissing(instVals)) = "";
-    for i = 1:numel(targets)
-        mask = mask | contains(instVals, targets(i));
-    end
-else
-    dropped = 0;
-    return;
-end
+mask = match_first_author(T.first_author_institution_ids, T.first_author_institutions, targetIds, keywords);
 dropped = nnz(~mask);
 T = T(mask, :);
 end

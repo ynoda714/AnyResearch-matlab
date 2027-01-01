@@ -44,6 +44,9 @@ arguments
     opts.maxEvidencePerRow (1,1) double {mustBeInteger(opts.maxEvidencePerRow), mustBePositive(opts.maxEvidencePerRow)} = 3
 end
 
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+batchDir = resolve_project_path(batchDir);
+
 thisDir = fileparts(mfilename('fullpath'));
 addpath(thisDir);
 addpath(fullfile(thisDir, '..', 'pdf'));

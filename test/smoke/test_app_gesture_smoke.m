@@ -2,6 +2,10 @@ function test_app_gesture_smoke()
 %TEST_APP_GESTURE_SMOKE  Offline UI gesture coverage for AnyResearchApp.
 
 projectRoot = fileparts(fileparts(fileparts(mfilename("fullpath"))));
+% The start-up status is 'Ready.' only when a key is configured.
+originalKey = getenv('ANYRESEARCH_OPENALEX_API_KEY');
+keyCleanup = onCleanup(@() setenv('ANYRESEARCH_OPENALEX_API_KEY', originalKey));
+setenv('ANYRESEARCH_OPENALEX_API_KEY', 'OFFLINE_STUB_KEY');
 appSourceDir = fullfile(projectRoot, "src", "app");
 originalDir = pwd;
 directoryCleanup = onCleanup(@() cd(originalDir));
@@ -57,10 +61,10 @@ app.setBatchStepForTesting(2);
 drawnow;
 assert(string(app.CandidateTable.Visible) == "on");
 assert(isequal(logical(app.CandidateTable.ColumnEditable), ...
-    logical([0 0 0 0 1 1 1 0])), ...
+    logical([0 0 0 0 0 1 1 1 0])), ...
     "Only include, role, and note may be edited during candidate review.");
 assert(isequal(string(app.CandidateTable.ColumnName), ...
-    ["account", "status", "openalex_institution_id", "display_name", ...
+    ["account", "status", "openalex_institution_id", "display_name", "match", ...
      "include", "role", "note", "country_code"]'));
 
 %% Save API key through the Settings UI into an isolated settings file.

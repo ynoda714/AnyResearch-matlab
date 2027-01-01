@@ -31,6 +31,9 @@ arguments
     options.outputXlsx (1,1) string = ""
 end
 
+if exist('resolve_project_path', 'file') ~= 2, addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))), 'util')); end
+batchDir = resolve_project_path(batchDir);
+
 xlsxPath = "";
 
 if height(finalAll) == 0
@@ -302,6 +305,7 @@ try
 
     try
         ws.Columns.AutoFit;
+        excel_limit_column_widths(ws, spec.headers);
     catch %#ok<TRYNC>
     end
     try

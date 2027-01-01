@@ -1,4 +1,4 @@
-%% main_run_batch.m (v2.0.0)
+%% main_run_batch.m
 % Front script for batch execution across multiple institutions.
 % For single-keyword search, use main_run_pipeline.m.
 %
@@ -39,13 +39,15 @@ topN       = 10;                       % Number of top papers and journals shown
 % Layer 0: Search filters (optional)
 language          = "en";     % Language code. Empty = no language filter
 requireOpenAccess = true;     % true = Open Access papers only
+requireAbstract = true;       % true = require an abstract
+maxRecords = 1000;            % Maximum records per institution
 filterCountryCode = "JP";     % e.g. "JP". Empty = no country filter
 
-% Layer 1: PDF extraction (optional)
+% Layer 3: PDF extraction (optional)
 enablePdfDownload = false;   % true = automatically download and extract Open Access PDFs
 
 % arXiv extension (optional)
-useArxiv = false;   % true = also fetch preprints from arXiv and merge (deduped by DOI)
+useArxiv = false;   % arXiv has no affiliation data: it is skipped for institution batches
 
 % Candidate ledger append (optional)
 appendToCandidates = false;                    % true = append each institution run to a ledger
@@ -91,6 +93,7 @@ batchResult = run_batch_from_institutions_list( ...
     batchRootDir=batchRootDir, ...
     language=language, ...
     requireOpenAccess=requireOpenAccess, ...
+    requireAbstract=requireAbstract, maxRecords=maxRecords, ...
     filterCountryCode=filterCountryCode, ...
     sortBy=sortBy, ...
     filterType=filterType, ...

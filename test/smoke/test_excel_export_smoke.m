@@ -14,7 +14,7 @@
 %     T5. excel_write_overview:  DOI hyperlink generation
 %     T6. excel_write_overview:  is_oa conversion (logical / numeric / string) -> Yes/No
 %     T7. excel_write_overview:  abstract truncated to 500 chars
-%     T8. excel_write_detail:    spec integrity (33 columns / English header content)
+%     T8. excel_write_detail:    spec integrity (35 columns / English header content)
 %     T9. excel_write_detail:    fill with empty when column is absent (source_name / is_oa, etc.)
 %     T10. excel_write_summary:  Annual aggregation (3 years + Total row), English header content
 %     T11. excel_write_summary:  Case where publication_year column is absent
@@ -82,21 +82,21 @@ catch ex
 end
 fprintf(' PASS\n'); passCount = passCount + 1;
 
-%% T4: excel_write_overview — spec integrity (11 columns)
+%% T4: excel_write_overview — spec integrity (13 columns)
 fprintf('[T4] excel_write_overview: spec 完整性 ...');
 spec = excel_write_overview(T_normal, struct());
 assert(isfield(spec, 'sheetName'),  'T4: sheetName なし');
 assert(isfield(spec, 'headers'),    'T4: headers なし');
 assert(isfield(spec, 'data'),       'T4: data なし');
 assert(isfield(spec, 'hyperlinks'), 'T4: hyperlinks なし');
-assert(spec.nCols == 11, sprintf('T4: nCols=%d (expected 11)', spec.nCols));
+assert(spec.nCols == 13, sprintf('T4: nCols=%d (expected 13)', spec.nCols));
 assert(strcmp(spec.sheetName, 'Overview'), 'T4: sheetName が Overview でない');
-assert(numel(spec.headers) == 11, 'T4: headers 数が 11 でない');
+assert(numel(spec.headers) == 13, 'T4: headers 数が 13 でない');
 assert(size(spec.data, 1) == height(T_normal), 'T4: data 行数が一致しない');
-assert(size(spec.data, 2) == 11, 'T4: data 列数が 11 でない');
+assert(size(spec.data, 2) == 13, 'T4: data 列数が 13 でない');
 % Verify header content (English)
-expectedH4 = {'title','DOI','publication_year','cited_by_count','fwci','citation_percentile','repro_signal_score','is_oa','source_name','type','abstract'};
-for ci = 1:11
+expectedH4 = {'title','DOI','publication_year','first_author_name','first_author_institution','cited_by_count','fwci','citation_percentile','repro_signal_score','is_oa','source_name','type','abstract'};
+for ci = 1:13
     assert(strcmp(spec.headers{ci}, expectedH4{ci}), ...
         sprintf('T4: headers{%d}="%s" (expected "%s")', ci, spec.headers{ci}, expectedH4{ci}));
 end
@@ -118,20 +118,20 @@ fprintf('[T6] excel_write_overview: is_oa 変換 ...');
 T_oa_logic = table(["Title1";"Title2";"Title3"],["A1";"A2";"A3"],'VariableNames',["title","abstract"]);
 T_oa_logic.is_oa = [true; false; true];
 s_logic = excel_write_overview(T_oa_logic, struct());
-assert(strcmp(s_logic.data{1,8}, 'Yes'), ['T6 logical true → expected Yes, got ' s_logic.data{1,8}]);
-assert(strcmp(s_logic.data{2,8}, 'No'), ['T6 logical false → expected No, got ' s_logic.data{2,8}]);
+assert(strcmp(s_logic.data{1,10}, 'Yes'), ['T6 logical true → expected Yes, got ' s_logic.data{1,10}]);
+assert(strcmp(s_logic.data{2,10}, 'No'), ['T6 logical false → expected No, got ' s_logic.data{2,10}]);
 % numeric type (1 / 0)
 T_oa_num = table(["Title1";"Title2"],["A1";"A2"],'VariableNames',["title","abstract"]);
 T_oa_num.is_oa = [1.0; 0.0];
 s_num = excel_write_overview(T_oa_num, struct());
-assert(strcmp(s_num.data{1,8}, 'Yes'), ['T6 numeric 1 → expected Yes, got ' s_num.data{1,8}]);
-assert(strcmp(s_num.data{2,8}, 'No'), ['T6 numeric 0 → expected No, got ' s_num.data{2,8}]);
+assert(strcmp(s_num.data{1,10}, 'Yes'), ['T6 numeric 1 → expected Yes, got ' s_num.data{1,10}]);
+assert(strcmp(s_num.data{2,10}, 'No'), ['T6 numeric 0 → expected No, got ' s_num.data{2,10}]);
 % string type ("true" / "false")
 T_oa_str = table(["Title1";"Title2"],["A1";"A2"],'VariableNames',["title","abstract"]);
 T_oa_str.is_oa = ["true"; "false"];
 s_str = excel_write_overview(T_oa_str, struct());
-assert(strcmp(s_str.data{1,8}, 'Yes'), ['T6 string "true" → expected Yes, got ' s_str.data{1,8}]);
-assert(strcmp(s_str.data{2,8}, 'No'), ['T6 string "false" → expected No, got ' s_str.data{2,8}]);
+assert(strcmp(s_str.data{1,10}, 'Yes'), ['T6 string "true" → expected Yes, got ' s_str.data{1,10}]);
+assert(strcmp(s_str.data{2,10}, 'No'), ['T6 string "false" → expected No, got ' s_str.data{2,10}]);
 fprintf(' PASS\n'); passCount = passCount + 1;
 
 %% T7: excel_write_overview — abstract truncated to 500 chars
@@ -140,29 +140,29 @@ T_long = table( ...
     "LongTitle", string(repmat('A', 1, 1000)), ...
     'VariableNames', ["title", "abstract"]);
 s_long = excel_write_overview(T_long, struct());
-absCell = s_long.data{1, 11};
+absCell = s_long.data{1, 13};
 assert(length(absCell) <= 504, ... % 500 + '...' (3 chars) + 余裕
     sprintf('T7: 抄録長=%d (expected ≤504)', length(absCell)));
 assert(endsWith(absCell, '...'), 'T7: 末尾が ... でない');
 fprintf(' PASS\n'); passCount = passCount + 1;
 
-%% T8: excel_write_detail — spec integrity (33 columns)
+%% T8: excel_write_detail — spec integrity (35 columns)
 fprintf('[T8] excel_write_detail: spec 完整性 ...');
 spec_d = excel_write_detail(T_normal, struct());
-assert(spec_d.nCols == 33, sprintf('T8: nCols=%d (expected 33)', spec_d.nCols));
+assert(spec_d.nCols == 35, sprintf('T8: nCols=%d (expected 35)', spec_d.nCols));
 assert(strcmp(spec_d.sheetName, 'Detail'), 'T8: sheetName が Detail でない');
 assert(size(spec_d.data, 1) == height(T_normal), 'T8: data 行数が一致しない');
-assert(size(spec_d.data, 2) == 33, 'T8: data 列数が 33 でない');
+assert(size(spec_d.data, 2) == 35, 'T8: data 列数が 35 でない');
 % Verify header content (English) — representative positions
-assert(strcmp(spec_d.headers{1},  'title'),           'T8: headers{1} が "title" でない');
-assert(strcmp(spec_d.headers{5},  'is_oa'),            'T8: headers{5} が "is_oa" でない');
-assert(strcmp(spec_d.headers{9},  'openalex_id'),      'T8: headers{9} が "openalex_id" でない');
-assert(strcmp(spec_d.headers{14}, 'doi_normalized'),   'T8: headers{14} が "doi_normalized" でない');
-assert(strcmp(spec_d.headers{15}, 'publication_date'), 'T8: headers{15} が "publication_date" でない');
-assert(strcmp(spec_d.headers{23}, 'open_access_url'),   'T8: headers{23} が "open_access_url" でない');
-assert(strcmp(spec_d.headers{28}, 'mentions_dataset'),  'T8: headers{28} が "mentions_dataset" でない');
-assert(strcmp(spec_d.headers{32}, 'repro_signal_score'),'T8: headers{32} が "repro_signal_score" でない');
-assert(strcmp(spec_d.headers{33}, 'matlab_mentioned'),  'T8: headers{33} が "matlab_mentioned" でない');
+assert(strcmp(spec_d.headers{1}, 'title'), 'T8: headers{1} is not title');
+assert(strcmp(spec_d.headers{2}, 'publication_year'), 'T8: headers{2} is not publication_year');
+assert(strcmp(spec_d.headers{10}, 'DOI'), 'T8: headers{10} is not DOI');
+assert(strcmp(spec_d.headers{13}, 'is_oa'), 'T8: headers{13} is not is_oa');
+assert(strcmp(spec_d.headers{29}, 'matlab_mentioned'), 'T8: headers{29} is not matlab_mentioned');
+assert(strcmp(spec_d.headers{30}, 'doi_normalized'), 'T8: headers{30} is not doi_normalized');
+assert(strcmp(spec_d.headers{32}, 'funders'), 'T8: headers{32} is not funders');
+assert(strcmp(spec_d.headers{33}, 'awards'), 'T8: headers{33} is not awards');
+assert(strcmp(spec_d.headers{35}, 'abstract'), 'T8: headers{35} is not abstract');
 fprintf(' PASS\n'); passCount = passCount + 1;
 
 %% T9: excel_write_detail — fill with empty when column is absent
@@ -171,9 +171,9 @@ T_min = table( ...
     "Minimal Title", "Minimal abstract text.", ...
     'VariableNames', ["title", "abstract"]);
 spec_min = excel_write_detail(T_min, struct());
-assert(spec_min.nCols == 33, 'T9: 最小テーブルで nCols が 33 でない');
+assert(spec_min.nCols == 35, 'T9: 最小テーブルで nCols が 35 でない');
 % All columns are empty (no error)
-for c = 1:33
+for c = 1:35
     v = spec_min.data{1, c};
     assert(ischar(v) || isnumeric(v), ...
         sprintf('T9: col %d の型が不正: %s', c, class(v)));
@@ -272,14 +272,14 @@ fprintf('[T16] excel_write_detail: is_oa 変換 ...');
 T_d_oa = table(["T1";"T2";"T3"],["A1";"A2";"A3"],'VariableNames',["title","abstract"]);
 T_d_oa.is_oa = [true; false; true];
 spec_d16 = excel_write_detail(T_d_oa, struct());
-% is_oa is column 5
-assert(strcmp(spec_d16.data{1,5}, 'Yes'), ['T16 logical true → expected Yes, got ' spec_d16.data{1,5}]);
-assert(strcmp(spec_d16.data{2,5}, 'No'),  ['T16 logical false → expected No, got '  spec_d16.data{2,5}]);
+% is_oa is column 13
+assert(strcmp(spec_d16.data{1,13}, 'Yes'), ['T16 logical true → expected Yes, got ' spec_d16.data{1,13}]);
+assert(strcmp(spec_d16.data{2,13}, 'No'),  ['T16 logical false → expected No, got '  spec_d16.data{2,13}]);
 T_d_oa_num = table(["T1";"T2"],["A1";"A2"],'VariableNames',["title","abstract"]);
 T_d_oa_num.is_oa = [1.0; 0.0];
 spec_d16n = excel_write_detail(T_d_oa_num, struct());
-assert(strcmp(spec_d16n.data{1,5}, 'Yes'), ['T16 numeric 1 → expected Yes, got ' spec_d16n.data{1,5}]);
-assert(strcmp(spec_d16n.data{2,5}, 'No'),  ['T16 numeric 0 → expected No, got '  spec_d16n.data{2,5}]);
+assert(strcmp(spec_d16n.data{1,13}, 'Yes'), ['T16 numeric 1 → expected Yes, got ' spec_d16n.data{1,13}]);
+assert(strcmp(spec_d16n.data{2,13}, 'No'),  ['T16 numeric 0 → expected No, got '  spec_d16n.data{2,13}]);
 fprintf(' PASS\n'); passCount = passCount + 1;
 
 %% T17: excel_write_detail — matlab_mentioned conversion ("1"/"true" -> Yes, "0" -> '')
@@ -289,12 +289,12 @@ T_d_ml.matlab_mentioned = ["1"; "0"; "true"];
 T_d_ml.mentions_dataset = ["1"; "0"; "true"];
 T_d_ml.repro_signal_score = [4; 0; 2];
 spec_d17 = excel_write_detail(T_d_ml, struct());
-% mentions_dataset is column 28, repro_signal_score is 32, matlab_mentioned is 33
-assert(strcmp(spec_d17.data{1,28}, 'Yes'), ['T17 dataset "1" → expected Yes, got '  spec_d17.data{1,28}]);
-assert(spec_d17.data{1,32} == 4,           'T17 repro_signal_score row1');
-assert(strcmp(spec_d17.data{1,33}, 'Yes'), ['T17 "1" → expected Yes, got '  spec_d17.data{1,33}]);
-assert(strcmp(spec_d17.data{2,33}, ''),    ['T17 "0" → expected "", got '  spec_d17.data{2,33}]);
-assert(strcmp(spec_d17.data{3,33}, 'Yes'), ['T17 "true" → expected Yes, got ' spec_d17.data{3,33}]);
+% mentions_dataset is column 24, repro_signal_score is 28, matlab_mentioned is 29
+assert(strcmp(spec_d17.data{1,24}, 'Yes'), ['T17 dataset "1" → expected Yes, got '  spec_d17.data{1,24}]);
+assert(spec_d17.data{1,28} == 4,           'T17 repro_signal_score row1');
+assert(strcmp(spec_d17.data{1,29}, 'Yes'), ['T17 "1" → expected Yes, got '  spec_d17.data{1,29}]);
+assert(strcmp(spec_d17.data{2,29}, ''),    ['T17 "0" → expected "", got '  spec_d17.data{2,29}]);
+assert(strcmp(spec_d17.data{3,29}, 'Yes'), ['T17 "true" → expected Yes, got ' spec_d17.data{3,29}]);
 fprintf(' PASS\n'); passCount = passCount + 1;
 
 %% T14: Data containing Japanese characters is written to xlsx (file generated, non-zero-byte)
@@ -356,7 +356,7 @@ if excel_check_com_available()
     assert(isfile(hookPath), 'T19: write mode hook が生成されていない');
     modeText = strtrim(string(fileread(hookPath)));
     assert(modeText == "com", 'T19: write mode=%s (expected com)', modeText);
-    [titleCell, abstractCell] = local_read_excel_cells_via_com(xlsxPath_com, 'Overview', 'A2', 'K2');
+    [titleCell, abstractCell] = local_read_excel_cells_via_com(xlsxPath_com, 'Overview', 'A2', 'M2');
     assert(titleCell == "MATLAB入門", 'T19: Japanese title readback failed → %s', titleCell);
     assert(contains(abstractCell, "行列計算に適した言語"), 'T19: Japanese abstract readback failed → %s', abstractCell);
     fprintf(' PASS\n');

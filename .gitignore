@@ -53,10 +53,10 @@ logs/
 .claude/settings.local.json
 
 # Note: files below are tracked in this dev repo but EXCLUDED from the public repo via
-# scripts/sync_to_public.ps1 (see its $excludeDirs/$excludeFiles, and docs/adr.md ADR-003)
+# config/publish_manifest.json (see docs/dev/adr.md ADR-003)
 # - AGENTS.md (project rules SSOT — dev only)
 # - CLAUDE.md (thin wrapper pointing to AGENTS.md)
 # - PLAN.md
-# - docs/adr.md
-# - docs/release_process.md
+# - docs/dev/adr.md
+# - docs/dev/release_process.md
 # - tools/ (retired; formerly the manifest+gate mechanism this sync script replaces)

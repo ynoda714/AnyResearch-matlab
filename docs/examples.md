@@ -1,6 +1,6 @@
 # Examples
 
-&nbsp; [日本語](jp/examples.md)
+&nbsp; [日本語](ja/examples.ja.md)
 
 The `examples/` tree contains standalone post-pipeline samples built on top of a normal AnyResearch run.
 
@@ -28,7 +28,7 @@ If you do not pass an explicit path, `topicmap.setup()` resolves the latest avai
 
 ## Pipeline
 
-The current Phase Q example is:
+The current example is:
 
 ```text
 search_results.jsonl
@@ -56,13 +56,13 @@ The main parameters are grouped at the top of the script:
 
 ## Requirements
 
-Required for the Phase Q topic-map pipeline:
+Required for the topic-map pipeline:
 
 - Statistics and Machine Learning Toolbox
 - Text Analytics Toolbox
 - Deep Learning Toolbox
 - Text Analytics Toolbox Model for BERT-Base Network support package
-- MATLAB R2026a or later for built-in `umap()`
+- MATLAB R2026b or later (the built-in `umap()` is used)
 
 If the BERT-Base support package is missing, `topicmap.embed_documents()` fails with a direct install hint instead of silently falling back to another model.
 Install the support package from Add-On Explorer by searching for `Text Analytics Toolbox Model for BERT-Base Network`.
@@ -126,7 +126,7 @@ Silhouette values are for relative comparison within the same embedding, not abs
 
 ## Measured Defaults
 
-Phase Q defaults are based on measurements recorded on July 20, 2026:
+The defaults are based on measurements recorded on 2026-07-20:
 
 - `batchSize = 64`
 - `maxChars = 1000`
@@ -141,7 +141,7 @@ These defaults target BERT-Base throughput on the measured RTX 3060 Laptop envir
 - Resolves the latest `search_results.jsonl` by default
 
 ### `examples/+topicmap/env_check.m`
-- Detects local readiness for the Phase Q pipeline
+- Detects local readiness for the pipeline
 - Reports missing prerequisites
 
 ### `examples/+topicmap/read_search_results.m`
@@ -176,9 +176,9 @@ These defaults target BERT-Base throughput on the measured RTX 3060 Laptop envir
 - `test_topicmap_helpers_smoke.m`
 - `test_topicmap_p3_smoke.m`
 
-Run them with:
+Run one by name from the project root:
 
 ```matlab
-addpath("test");
-run_smoke_tests("offline");
+addpath("test/smoke");
+test_topicmap_helpers_smoke
 ```
