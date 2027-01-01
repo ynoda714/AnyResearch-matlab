@@ -202,6 +202,10 @@ docs/                   Documents (Japanese in docs/ja/)
 result/                 Output of each run (not tracked by Git)
 ```
 
+## Other projects
+
+More MATLAB tools for research by the same author: https://github.com/ynoda714
+
 ## Limitations, data, license
 
 **Limitations**
