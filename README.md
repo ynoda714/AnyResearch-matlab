@@ -204,7 +204,7 @@ result/                 Output of each run (not tracked by Git)
 
 ## Other projects
 
-More MATLAB tools for research by the same author: https://github.com/ynoda714
+By the same author: [EasyMolKit](https://github.com/ynoda714/EasyMolKit-matlab) (chemoinformatics paper reproductions) · [AnyNMR](https://github.com/ynoda714/AnyNMR-matlab) (NMR data processing) · [ElabftwKit](https://github.com/ynoda714/ElabftwKit-matlab) (eLabFTW records, unofficial)
 
 ## Limitations, data, license
 
